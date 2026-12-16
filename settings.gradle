@@ -17,3 +17,7 @@ dependencyResolutionManagement {
     }
 }
 include ':voiceinput-shared'
+// Boyboard: Marmalade STT engine port (Phase 1). Keep both at the repo root
+// in their own modules so FUTO upstream rebases stay clean.
+include ':stt-core'
+include ':textproc'
