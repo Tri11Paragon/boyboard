@@ -1,6 +1,7 @@
 package org.futo.voiceinput.shared
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
@@ -12,6 +13,7 @@ import app.marmalade.stt.install.EngineRelease
 import app.marmalade.stt.install.ModelDownloads
 import app.marmalade.stt.install.ModelFilesDir
 import app.marmalade.stt.install.ModelInstaller
+import app.marmalade.stt.install.SttEngineCatalog
 import app.marmalade.stt.install.UrlHttpFetcher
 import app.marmalade.stt.speech.AndroidPhoneHardware
 import app.marmalade.stt.speech.SmartTurnModel
@@ -48,6 +50,8 @@ object BoyboardSpeech {
      */
     private val Context.sttDataStore: DataStore<Preferences> by
         preferencesDataStore(name = "marmalade_stt_settings")
+
+    private const val TAG = "BoyboardSpeech"
 
     private var engineManager: SpeechEngineManager? = null
 
@@ -102,6 +106,35 @@ object BoyboardSpeech {
         // engines that left the catalog, forget stored ids, and re-recommend when the
         // choice or recommendation is gone/outdated. Non-blocking; the speed probe runs
         // on the IO scope.
-        scope.launch { cleanUpRemovedEngines(installer, settings, calibrator) }
+        scope.launch {
+            cleanUpRemovedEngines(installer, settings, calibrator)
+            ensureUsableEngineSelected()
+        }
+    }
+
+    /**
+     * Boyboard: guarantee a *usable* engine at startup. The effective choice
+     * (SpeechPrefs.activeEngine: the selected engine, else the recommended one,
+     * else the catalog default) falls back to the catalog default —
+     * parakeet-ultra — when nothing has been selected or recommended, and the
+     * minimal Phase 2d download UI never selects what the user downloaded. That
+     * default is not necessarily installed, so dictation failed with "No speech
+     * model is installed." even with an engine on disk (engineFor() checks
+     * installedModel(activeEngine.id) and emits the error unlogged).
+     *
+     * When the active engine has no files but an installed engine does, select
+     * the installed one (catalog order, skipping developer-only engines so the
+     * choice stays runnable with Developer engines off). No-op when the active
+     * engine is installed or nothing is installed. selectedEngineId takes
+     * precedence over any late recommendation in SttEngineCatalog.effective().
+     */
+    private suspend fun ensureUsableEngineSelected() {
+        val active = settings.current().activeEngine
+        if (installer.installedModel(active.id) != null) return
+        val installed = SttEngineCatalog.engines
+            .firstOrNull { !it.developer && installer.installedModel(it.id) != null }
+            ?: return
+        settings.setSelectedEngine(installed.id)
+        Log.i(TAG, "Active engine '${active.id}' is not installed; selected installed engine '${installed.id}'")
     }
 }

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import android.util.Log
 import androidx.lifecycle.LifecycleCoroutineScope
 import app.marmalade.stt.speech.ListenSurface
 import app.marmalade.stt.speech.SttErrorKind
@@ -51,6 +52,10 @@ class SttRecognizer(
     private val lifecycleScope: LifecycleCoroutineScope,
     private val listener: AudioRecognizerListener,
 ) {
+    private companion object {
+        private const val TAG = "SttRecognizer"
+    }
+
     private var sessionJob: Job? = null
     private val accumulated = StringBuilder()
     private var speechStarted = false
@@ -126,6 +131,7 @@ class SttRecognizer(
                 // cancel()/reset() already delivered listener.cancelled().
                 throw e
             } catch (e: Exception) {
+                Log.e(TAG, "Speech session failed", e)
                 if (!terminalEmitted) {
                     terminalEmitted = true
                     abandonAudioFocus()
@@ -167,6 +173,7 @@ class SttRecognizer(
             is SttEvent.CatchingUp -> { /* engine lagging the mic; partials batched */ }
 
             is SttEvent.Error -> {
+                Log.w(TAG, "Engine error (${event.kind}): ${event.message}")
                 if (!terminalEmitted) {
                     terminalEmitted = true
                     abandonAudioFocus()
