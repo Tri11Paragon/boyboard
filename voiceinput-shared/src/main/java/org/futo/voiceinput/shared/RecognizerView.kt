@@ -237,16 +237,14 @@ class RecognizerView(
         }
     }
 
-    private val recognizer: AudioRecognizer = AudioRecognizer(
+    // Boyboard: drive the embedded Marmalade STT engine instead of whisper.cpp.
+    // The whisper `modelManager` + modelRun/decoding/recording settings are no longer
+    // used here (kept in the signature so VoiceInputAction needs no changes); the
+    // AudioRecognizer itself is left in place as dead code for a clean revert.
+    private val recognizer: SttRecognizer = SttRecognizer(
         context = context,
         lifecycleScope = lifecycleScope,
-        modelManager = modelManager,
         listener = audioRecognizerListener,
-        settings = AudioRecognizerSettings(
-            modelRunConfiguration = settings.modelRunConfiguration,
-            decodingConfiguration = settings.decodingConfiguration,
-            recordingConfiguration = settings.recordingConfiguration
-        )
     )
 
     fun reset() {
