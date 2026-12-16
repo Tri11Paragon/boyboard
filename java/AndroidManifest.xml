@@ -27,6 +27,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
 
+    <!-- Boyboard: the embedded Marmalade STT engine downloads its model files at
+         runtime (stt-core ModelInstaller pulls from GitHub release assets). FUTO
+         upstream declares no network permission — its whisper models are imported
+         via browser + file picker — but runtime engine download is core to Boyboard,
+         so declare INTERNET. This is the ONLY network consumer: FUTO's update check
+         is disabled in this codebase (UpdateChecking.checkForUpdate() returns null
+         with its HTTP code commented out, and UPDATE_CHECKING_NETWORK=false leaves
+         the background job unscheduled), so nothing else phones home. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
     <!-- For clipboard manager reading screenshots -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
