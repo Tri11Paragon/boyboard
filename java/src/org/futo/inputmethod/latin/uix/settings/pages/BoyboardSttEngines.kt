@@ -70,8 +70,9 @@ fun BoyboardSttEngineSection() {
     val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
 
     Column(modifier = Modifier.padding(16.dp)) {
-        // FUTO's in-page section header style (same as Home.kt / Typing.kt):
-        // 20sp medium — clearly larger than the option rows below it.
+        // Section headers use FUTO's Heading.Medium (20sp, the same style as
+        // the in-page headers in Home.kt/Typing.kt) so they read as separators;
+        // option rows below keep the smaller Material3 body sizes.
         Text(
             stringResource(R.string.voice_input_settings_engine_title),
             style = Typography.Heading.Medium,
@@ -79,8 +80,7 @@ fun BoyboardSttEngineSection() {
         Spacer(Modifier.height(2.dp))
         Text(
             stringResource(R.string.voice_input_settings_engine_desc),
-            style = Typography.SmallMl,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(12.dp))
         BoyboardSttEngineRow(
@@ -118,14 +118,8 @@ private fun BoyboardSttEngineRow(
 
     Row(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
-            // FUTO's native option-row typography (Heading.RegularMl title +
-            // SmallMl subtitle, as the settings toggles use).
-            Text(displayName, style = Typography.Heading.RegularMl)
-            Text(
-                detail,
-                style = Typography.SmallMl,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(displayName, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.width(8.dp))
         val s = state
@@ -138,7 +132,7 @@ private fun BoyboardSttEngineRow(
             ) {
                 Text(
                     stringResource(R.string.voice_input_settings_engine_in_use),
-                    style = Typography.SmallMl,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 BoyboardDeleteTextButton { confirmingDelete = true }
@@ -148,7 +142,7 @@ private fun BoyboardSttEngineRow(
             s is InstallState.Installed -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.voice_input_settings_engine_installed),
-                    style = Typography.SmallMl,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = {
@@ -175,7 +169,7 @@ private fun BoyboardSttEngineRow(
                             s.totalBytes / 1_000_000,
                             s.currentFile,
                         ),
-                        style = Typography.SmallMl,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
@@ -272,11 +266,11 @@ private fun BoyboardKeepReadyRow(checked: Boolean) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 stringResource(R.string.voice_input_settings_keep_ready),
-                style = Typography.Heading.RegularMl,
+                style = MaterialTheme.typography.bodyLarge,
             )
             Text(
                 stringResource(R.string.voice_input_settings_keep_ready_desc),
-                style = Typography.SmallMl,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

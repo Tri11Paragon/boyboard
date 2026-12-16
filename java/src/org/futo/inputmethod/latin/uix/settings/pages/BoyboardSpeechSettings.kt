@@ -90,16 +90,16 @@ fun BoyboardEndOfSpeechSection() {
     val scope = rememberCoroutineScope()
 
     Column(modifier = Modifier.padding(16.dp)) {
-        // FUTO's in-page section header style (same as Home.kt / Typing.kt):
-        // 20sp medium — clearly larger than the option rows below it.
+        // Section headers use FUTO's Heading.Medium (20sp, the same style as
+        // the in-page headers in Home.kt/Typing.kt) so they read as separators;
+        // option rows below keep the smaller Material3 body sizes.
         Text(
             stringResource(R.string.voice_input_settings_end_title),
             style = Typography.Heading.Medium,
         )
         Text(
             stringResource(R.string.voice_input_settings_end_desc),
-            style = Typography.SmallMl,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(4.dp))
 
@@ -204,12 +204,12 @@ private fun BoyboardPauseSlider(seconds: Float, onFinished: (Float) -> Unit) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.voice_input_settings_pause_length),
-                style = Typography.Heading.RegularMl,
+                style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 stringResource(R.string.voice_input_settings_pause_value, shown),
-                style = Typography.SmallMl,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
         Slider(
@@ -223,7 +223,7 @@ private fun BoyboardPauseSlider(seconds: Float, onFinished: (Float) -> Unit) {
         )
         Text(
             stringResource(R.string.voice_input_settings_pause_length_desc),
-            style = Typography.SmallMl,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -279,8 +279,7 @@ fun BoyboardCleanupSection() {
         )
         Text(
             stringResource(R.string.voice_input_settings_cleanup_desc),
-            style = Typography.SmallMl,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(4.dp))
 
@@ -349,10 +348,10 @@ private fun BoyboardSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = Typography.Heading.RegularMl)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
                 supporting,
-                style = Typography.SmallMl,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -374,12 +373,10 @@ private fun BoyboardSettingRow(label: String, supporting: String, onClick: () ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            // FUTO's native option-row typography (Heading.RegularMl title +
-            // SmallMl subtitle, as the settings toggles above use).
-            Text(label, style = Typography.Heading.RegularMl)
+            Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(
                 supporting,
-                style = Typography.SmallMl,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
