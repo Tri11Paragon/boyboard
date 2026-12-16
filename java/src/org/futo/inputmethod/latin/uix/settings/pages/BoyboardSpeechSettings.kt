@@ -47,6 +47,7 @@ import app.marmalade.stt.speech.Patience
 import app.marmalade.stt.speech.SessionOptions
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.voiceinput.shared.BoyboardSpeech
 import kotlin.math.roundToInt
 
@@ -89,13 +90,16 @@ fun BoyboardEndOfSpeechSection() {
     val scope = rememberCoroutineScope()
 
     Column(modifier = Modifier.padding(16.dp)) {
+        // FUTO's in-page section header style (same as Home.kt / Typing.kt):
+        // 20sp medium — clearly larger than the option rows below it.
         Text(
             stringResource(R.string.voice_input_settings_end_title),
-            style = MaterialTheme.typography.titleMedium,
+            style = Typography.Heading.Medium,
         )
         Text(
             stringResource(R.string.voice_input_settings_end_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = Typography.SmallMl,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(4.dp))
 
@@ -200,12 +204,12 @@ private fun BoyboardPauseSlider(seconds: Float, onFinished: (Float) -> Unit) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.voice_input_settings_pause_length),
-                style = MaterialTheme.typography.bodyLarge,
+                style = Typography.Heading.RegularMl,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 stringResource(R.string.voice_input_settings_pause_value, shown),
-                style = MaterialTheme.typography.bodyMedium,
+                style = Typography.SmallMl,
             )
         }
         Slider(
@@ -219,7 +223,7 @@ private fun BoyboardPauseSlider(seconds: Float, onFinished: (Float) -> Unit) {
         )
         Text(
             stringResource(R.string.voice_input_settings_pause_length_desc),
-            style = MaterialTheme.typography.bodySmall,
+            style = Typography.SmallMl,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -271,11 +275,12 @@ fun BoyboardCleanupSection() {
     Column(modifier = Modifier.padding(16.dp)) {
         Text(
             stringResource(R.string.voice_input_settings_cleanup_title),
-            style = MaterialTheme.typography.titleMedium,
+            style = Typography.Heading.Medium,
         )
         Text(
             stringResource(R.string.voice_input_settings_cleanup_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = Typography.SmallMl,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(4.dp))
 
@@ -344,10 +349,10 @@ private fun BoyboardSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = Typography.Heading.RegularMl)
             Text(
                 supporting,
-                style = MaterialTheme.typography.bodySmall,
+                style = Typography.SmallMl,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -369,10 +374,12 @@ private fun BoyboardSettingRow(label: String, supporting: String, onClick: () ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
+            // FUTO's native option-row typography (Heading.RegularMl title +
+            // SmallMl subtitle, as the settings toggles above use).
+            Text(label, style = Typography.Heading.RegularMl)
             Text(
                 supporting,
-                style = MaterialTheme.typography.bodySmall,
+                style = Typography.SmallMl,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

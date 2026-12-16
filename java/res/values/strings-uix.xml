@@ -635,7 +635,7 @@
     <string name="voice_input_settings_end_word">Say an end word</string>
     <string name="voice_input_settings_end_word_desc">Stops when you say the end word on its own, like "over". The word isn\'t typed.</string>
     <string name="voice_input_settings_pause_length">Pause length</string>
-    <string name="voice_input_settings_pause_length_desc">How long a pause must be to end a sentence. Longer lets you pause to think.</string>
+    <string name="voice_input_settings_pause_length_desc">How long a pause must be before dictation starts a new sentence — each sentence is punctuated separately. Used in every mode (in Smart Turn, as a fallback if the turn detector fails). Longer lets you pause to think mid-sentence.</string>
     <string name="voice_input_settings_pause_value">%1$.1f s</string>
     <string name="voice_input_settings_patience">Smart Turn patience</string>
     <string name="voice_input_settings_patience_quick">Quick</string>
