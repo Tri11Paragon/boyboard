@@ -47,6 +47,7 @@ import org.futo.inputmethod.latin.uix.settings.SettingsActivity
 import org.futo.inputmethod.latin.uix.utils.ModelOutputSanitizer
 import org.futo.inputmethod.latin.xlm.UserDictionaryObserver
 import org.futo.inputmethod.updates.openURI
+import org.futo.voiceinput.shared.BUILTIN_ENGLISH_MODEL
 import org.futo.voiceinput.shared.ModelDoesNotExistException
 import org.futo.voiceinput.shared.RecognizerView
 import org.futo.voiceinput.shared.RecognizerViewListener
@@ -310,15 +311,17 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
     windowImpl = { manager, persistentState ->
         val locales = manager.getActiveLocales()
 
+        // Boyboard: dictation runs on the embedded Marmalade STT engine
+        // (SttRecognizer), which ignores the whisper model entirely — so don't gate
+        // on a whisper model. When none matches the locale, the built-in English
+        // model serves only as an inert placeholder for the window's now-unused
+        // ModelLoader parameter; it is never loaded for inference.
         val model = ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
+            ?: BUILTIN_ENGLISH_MODEL
 
-        if(model == null) {
-            VoiceInputNoModelWindow(locales.firstOrNull() ?: Locale.ROOT)
-        } else {
-            VoiceInputActionWindow(
-                manager = manager, state = persistentState as VoiceInputPersistentState,
-                locales = locales, model = model
-            )
-        }
+        VoiceInputActionWindow(
+            manager = manager, state = persistentState as VoiceInputPersistentState,
+            locales = locales, model = model
+        )
     }
 )
