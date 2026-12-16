@@ -196,7 +196,9 @@ android {
     useLibrary 'android.test.mock'
 
     defaultConfig {
-        minSdk 24
+        // Boyboard decision 7: minSdk 28 — Marmalade STT engines need Android 9+,
+        // and :stt-core declares minSdk 28 (manifest merger requires it).
+        minSdk 28
         targetSdk 35
         versionName getVersionName()
         versionCode getVersionCode()
@@ -322,8 +324,10 @@ android {
 
     compileOptions {
         coreLibraryDesugaringEnabled true
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        // Boyboard: 17 to match :stt-core / :textproc (AGP fails on inconsistent
+        // JVM targets across the project graph).
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 
     sourceSets {
@@ -385,7 +389,7 @@ android {
     }
 
     kotlinOptions {
-        jvmTarget = '1.8'
+        jvmTarget = '17'
     }
     buildFeatures {
         compose true
@@ -397,6 +401,10 @@ android {
     packagingOptions {
         jniLibs {
             useLegacyPackaging = true
+            // Boyboard: libonnxruntime.so ships both from the ORT Maven AAR and
+            // from :stt-core's sherpa IMPORTED lib — keep one copy (upstream STT
+            // hit the same duplicate).
+            pickFirsts += 'lib/**/libonnxruntime.so'
         }
     }
 }
@@ -442,6 +450,10 @@ dependencies {
     //implementation "androidx.work:work-runtime:$work_version"
 
     implementation project(":voiceinput-shared")
+    // Boyboard: Marmalade STT core — the singleton wiring (SpeechEngineManager,
+    // ModelInstaller, ...) lives in the app; types also arrive transitively via
+    // voiceinput-shared's api dependency.
+    implementation project(":stt-core")
 
     implementation "com.charleskorn.kaml:kaml:0.61.0"
 

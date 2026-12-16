@@ -74,7 +74,7 @@ android {
     compileSdk 35
 
     defaultConfig {
-        minSdk 24
+        minSdk 28 // Boyboard decision 7: match :stt-core (Android 9+)
         targetSdk 35
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -95,12 +95,13 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        // Boyboard: 17 to match :stt-core (this module hosts the STT adapter).
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 
     kotlinOptions {
-        jvmTarget = '1.8'
+        jvmTarget = '17'
     }
     buildFeatures {
         compose true
@@ -110,6 +111,10 @@ android {
 }
 
 dependencies {
+    // Boyboard: Marmalade STT core — api so the root app sees stt-core types
+    // (singleton wiring) through this module.
+    api project(':stt-core')
+
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.4'
     implementation 'androidx.lifecycle:lifecycle-runtime:2.8.4'
