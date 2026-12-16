@@ -106,7 +106,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
     // Rule-based transcript cleanup (upstream D7), applied to final utterances.
-    implementation(project(":textproc"))
+    // api so consumers see TextProcConfig: stt-core's public API exposes it
+    // (TextProcSettings, DataStoreTextProcSettings.config), and the keyboard's
+    // settings UI binds to those types directly.
+    api(project(":textproc"))
 
     // Microsoft ONNX Runtime (MIT): the inference runtime under sherpa-onnx,
     // and the Granite engine's through its Java API.

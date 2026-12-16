@@ -287,7 +287,10 @@ private class VoiceInputActionWindow(
     }
 
     override fun openSettings() {
-        SettingsActivity.openToNavDest(context, "languages")
+        // Boyboard: a model error now means the Marmalade engine's files are
+        // missing/unusable, so open the Voice Input settings (Speech engine
+        // section) instead of the whisper-era Languages & Models page.
+        SettingsActivity.openToNavDest(context, "voiceInput")
     }
 }
 

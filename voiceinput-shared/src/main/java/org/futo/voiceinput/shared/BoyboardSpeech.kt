@@ -113,7 +113,10 @@ object BoyboardSpeech {
     }
 
     /**
-     * Boyboard: guarantee a *usable* engine at startup. The effective choice
+     * Boyboard: guarantee a *usable* engine — at startup, and after the user
+     * deletes an engine (Settings → Speech engine), so deleting the active
+     * engine hands over to another installed one instead of failing. The
+     * effective choice
      * (SpeechPrefs.activeEngine: the selected engine, else the recommended one,
      * else the catalog default) falls back to the catalog default —
      * parakeet-ultra — when nothing has been selected or recommended, and the
@@ -128,7 +131,7 @@ object BoyboardSpeech {
      * engine is installed or nothing is installed. selectedEngineId takes
      * precedence over any late recommendation in SttEngineCatalog.effective().
      */
-    private suspend fun ensureUsableEngineSelected() {
+    suspend fun ensureUsableEngineSelected() {
         val active = settings.current().activeEngine
         if (installer.installedModel(active.id) != null) return
         val installed = SttEngineCatalog.engines
