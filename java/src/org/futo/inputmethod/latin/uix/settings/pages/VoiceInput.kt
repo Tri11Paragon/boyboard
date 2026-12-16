@@ -25,6 +25,7 @@ import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
+import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
 import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
 import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
 
@@ -178,6 +179,12 @@ val VoiceInputMenu = UserSettingsMenu(
             style = NavigationItemStyle.Misc,
             navigateTo = "languages"
         ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+
+        // Boyboard: Marmalade STT engine download (Phase 2d). The embedded engine
+        // needs its model files at runtime; this is the minimal in-settings entry.
+        userSettingDecorationOnly {
+            BoyboardSttEngineSection()
+        }.copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
         //}
     )
 )
