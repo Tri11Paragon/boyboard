@@ -20,6 +20,7 @@ import org.acra.config.CoreConfigurationBuilder
 import org.acra.data.CrashReportDataFactory
 import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.uix.isDirectBootUnlocked
+import org.futo.voiceinput.shared.BoyboardSpeech
 import org.futo.inputmethod.latin.uix.settings.LocalDataStoreCache
 import org.futo.inputmethod.latin.uix.settings.NavigationItem
 import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
@@ -29,6 +30,13 @@ import kotlin.collections.plus
 class CrashLoggingApplication : Application() /*, Configuration.Provider*/ {
     //override val workManagerConfiguration: Configuration
     //    get() = Configuration.Builder().build()
+
+    override fun onCreate() {
+        super.onCreate()
+        // Boyboard: build the embedded Marmalade STT engine graph once per process
+        // (idempotent; cheap — the cleanup probe runs on a background scope).
+        BoyboardSpeech.init(this)
+    }
 
     override fun attachBaseContext(base: Context?) {
         super.attachBaseContext(base)

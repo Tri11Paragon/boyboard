@@ -6,10 +6,17 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.core.content.edit
 //import androidx.work.Configuration
 import org.futo.inputmethod.latin.uix.isDirectBootUnlocked
+import org.futo.voiceinput.shared.BoyboardSpeech
 
 class CrashLoggingApplication : Application() /*, Configuration.Provider*/ {
     //override val workManagerConfiguration: Configuration
     //    get() = Configuration.Builder().build()
+
+    override fun onCreate() {
+        super.onCreate()
+        // Boyboard: build the embedded Marmalade STT engine graph once per process.
+        BoyboardSpeech.init(this)
+    }
 
     companion object {
         fun logPreferences(preferences: Preferences) {

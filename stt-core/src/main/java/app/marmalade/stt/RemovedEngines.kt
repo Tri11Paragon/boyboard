@@ -16,7 +16,9 @@ import kotlinx.coroutines.Job
  * rules ([app.marmalade.stt.data.SpeechPrefs.recommendationOutdated], #50).
  * Returns that recommendation's job, or null when none was needed.
  */
-internal suspend fun cleanUpRemovedEngines(
+// Boyboard: made public (was internal) so the app-side BoyboardSpeech singleton
+// can run startup engine hygiene from outside :stt-core.
+suspend fun cleanUpRemovedEngines(
     installer: ModelInstaller,
     settings: SpeechSettings,
     calibrator: SpeedCalibrator,
