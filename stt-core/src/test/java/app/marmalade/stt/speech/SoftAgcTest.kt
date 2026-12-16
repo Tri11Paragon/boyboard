@@ -53,16 +53,44 @@ class SoftAgcTest {
 
     @Test
     fun `the session applies it only when the mic has no platform AGC`() = runTest(timeout = TEST_TIMEOUT) {
-        suspend fun levels(hasPlatformAgc: Boolean): List<Float> {
+        // Boyboard: SttEvent.Level meters the pre-gain hop (the keyboard's level circle
+        // follows the user's voice, not SoftAgc's boost), so the gain is observed on the
+        // model's audio path — what the session feeds the VAD — instead of on the levels.
+        suspend fun run(hasPlatformAgc: Boolean): Pair<List<Float>, List<Float>> {
             lateinit var s: StreamingSession
+            val vad = RecordingVad()
             val mic = FakeMic(List(3) { quietHop }, afterScript = { s.stop() }, hasPlatformAgc = hasPlatformAgc)
-            s = StreamingSession(FakeTranscriber(listOf("x")), FakeVad(Int.MAX_VALUE), options = SessionOptions(), openMic = { _, _ -> mic })
-            return s.run().toList().filterIsInstance<SttEvent.Level>().map { it.rmsDb }
+            s = StreamingSession(FakeTranscriber(listOf("x")), vad, options = SessionOptions(), openMic = { _, _ -> mic })
+            val events = s.run().toList()
+            return events.filterIsInstance<SttEvent.Level>().map { it.rmsDb } to vad.fed.map { NearSilence.rmsDb(it) }
         }
 
-        val withPlatformAgc = levels(hasPlatformAgc = true)
-        val withSoftAgc = levels(hasPlatformAgc = false)
-        assertEquals(3, withSoftAgc.size)
-        for ((plain, gained) in withPlatformAgc.zip(withSoftAgc)) assertEquals(30f, gained - plain, 0.5f)
+        val (plainLevels, plainFed) = run(hasPlatformAgc = true)
+        val (softLevels, softFed) = run(hasPlatformAgc = false)
+        // The meter reads the pre-gain hop — the same level either way.
+        assertEquals(3, plainLevels.size)
+        assertEquals(3, softLevels.size)
+        for ((plain, soft) in plainLevels.zip(softLevels)) assertEquals(plain, soft, 0.01f)
+        // The model path, however, gets the gain: the full 30 dB on the quiet script.
+        assertEquals(plainFed.size, softFed.size)
+        assertTrue(softFed.isNotEmpty())
+        for ((plain, gained) in plainFed.zip(softFed)) assertEquals(30f, gained - plain, 0.5f)
     }
+}
+
+/** A [SpeechVad] that records every window the session feeds it — the model's audio path. */
+private class RecordingVad : SpeechVad {
+    val fed = mutableListOf<FloatArray>()
+
+    override fun acceptWaveform(samples: FloatArray) {
+        fed += samples.copyOf()
+    }
+
+    override fun isSpeechDetected() = false
+    override fun empty() = true
+    override fun front(): VadSegment = throw UnsupportedOperationException()
+    override fun pop() = Unit
+    override fun flush() = Unit
+    override fun reset() = Unit
+    override fun release() = Unit
 }

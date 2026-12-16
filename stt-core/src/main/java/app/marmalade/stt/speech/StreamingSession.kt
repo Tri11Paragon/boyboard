@@ -748,7 +748,10 @@ internal fun micSession(
                     val filtered = preprocessor.process(raw)
                     val hop = MicHop(softAgc?.process(filtered.copyOf()) ?: filtered, preGain = filtered, index = captured.get())
                     // The backlog's levels went to the meter while the model loaded.
-                    if (hop.index >= capture.backlogHops) trySend(SttEvent.Level(NearSilence.rmsDb(hop.audio)))
+                    // Boyboard: meter the pre-gain hop — EarlyMic meters the raw hop during
+                    // the load, and a level circle must follow the user's voice, not SoftAgc's
+                    // boost (which pegs it near full scale). The model still gets hop.audio.
+                    if (hop.index >= capture.backlogHops) trySend(SttEvent.Level(NearSilence.rmsDb(hop.preGain)))
                     captured.incrementAndGet()
                     hops.send(hop)
                 }

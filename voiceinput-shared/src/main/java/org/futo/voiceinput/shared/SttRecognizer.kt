@@ -208,9 +208,11 @@ class SttRecognizer(
     // ---------------------------------------------------------------- helpers
 
     /**
-     * [SttEvent.Level.rmsDb] is dBFS (speech ~ -34..-49, floor -100). Convert to
-     * linear RMS and apply the same perceptual curve the whisper path used so the
-     * bubble animates consistently. Tuning point for on-device feel.
+     * [SttEvent.Level.rmsDb] is the pre-gain mic level in dBFS (speech ~ -34..-49,
+     * floor -100) — Boyboard's StreamingSession fix meters it before SoftAgc, whose
+     * boost would otherwise peg the circle near full scale. Convert to linear RMS and
+     * apply the same perceptual curve the whisper path used so the bubble animates
+     * consistently. Tuning point for on-device feel.
      */
     private fun dbToMagnitude(db: Float): Float {
         val linear = 10.0f.pow(db / 20.0f)
