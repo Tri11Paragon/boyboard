@@ -11,6 +11,8 @@
 //   - Native: sherpa-onnx v1.13.8 from third_party/ submodules with TTS off
 //     (no espeak-ng/piper — GPL), linked against ONNX Runtime 1.28.0 whose
 //     headers/.so are unpacked from the Maven AAR below.
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
@@ -116,6 +118,7 @@ dependencies {
     // Desktop ONNX Runtime with host natives, for GraniteParityTest and
     // OnnxTurnDetectorTest on the host.
     testImplementation("com.microsoft.onnxruntime:onnxruntime:$onnxRuntimeVersion")
+    testImplementation("org.robolectric:robolectric:4.13")
 }
 
 // -----------------------------------------------------------------------------
@@ -139,3 +142,48 @@ val extractOnnxRuntime = tasks.register<Sync>("extractOnnxRuntime") {
 }
 tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }
     .configureEach { dependsOn(extractOnnxRuntime) }
+
+// -----------------------------------------------------------------------------
+// Native license guard (ported from upstream STT, adapted for the library)
+// -----------------------------------------------------------------------------
+// D3: sherpa-onnx is built without TTS so no GPL espeak-ng/piper code can be
+// linked in. "espeak" must not be preceded by a letter: sherpa-onnx's
+// speaker-embedding code legitimately says "wespeaker". Runs after every
+// assemble so a contaminated native build can never ship.
+abstract class NativeLicenseGuard : DefaultTask() {
+    @get:InputDirectory
+    abstract val aarDir: DirectoryProperty
+
+    @TaskAction
+    fun scan() {
+        val forbidden = Regex("(?i)(?<![a-z])espeak|piper")
+        val aars = aarDir.get().asFile.walk().filter { it.extension == "aar" }.toList()
+        if (aars.isEmpty()) throw GradleException("No AAR found in ${aarDir.get().asFile}")
+        val hits = mutableListOf<String>()
+        var scanned = 0
+        for (aar in aars) {
+            ZipFile(aar).use { zip ->
+                for (entry in zip.entries().asSequence().filter { it.name.endsWith(".so") }) {
+                    scanned++
+                    // ISO-8859-1 maps every byte to one char, so the regex sees raw bytes.
+                    val text = zip.getInputStream(entry).use { String(it.readBytes(), Charsets.ISO_8859_1) }
+                    forbidden.findAll(text).take(3).forEach { m ->
+                        val context = text.substring(maxOf(0, m.range.first - 20), minOf(text.length, m.range.last + 20))
+                            .replace(Regex("[^\\x20-\\x7e]"), ".")
+                        hits += "${aar.name}!${entry.name}: \"$context\""
+                    }
+                }
+            }
+        }
+        if (hits.isNotEmpty()) {
+            throw GradleException("GPL-contaminated strings in ${scanned} scanned .so files:\n${hits.joinToString("\n")}")
+        }
+        logger.lifecycle("Native license guard: ${scanned} .so file(s) scanned, clean (no espeak/piper).")
+    }
+}
+val checkNativeLicenses = tasks.register<NativeLicenseGuard>("checkNativeLicenses") {
+    group = "verification"
+    description = "Fail if any .so in the built AAR contains espeak/piper strings (no GPL, D3)."
+    aarDir.set(layout.buildDirectory.dir("outputs/aar"))
+}
+tasks.matching { it.name == "assemble" }.configureEach { finalizedBy(checkNativeLicenses) }
