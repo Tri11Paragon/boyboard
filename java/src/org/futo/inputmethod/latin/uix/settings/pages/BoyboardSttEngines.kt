@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -28,35 +27,46 @@ import androidx.compose.ui.unit.dp
 import app.marmalade.stt.install.InstallState
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
 import org.futo.inputmethod.latin.uix.settings.SettingItem
 import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
+import org.futo.inputmethod.latin.uix.settings.UserSetting
+import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
+import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.voiceinput.shared.BoyboardSpeech
 
 /**
- * Boyboard — the Marmalade STT engine management section of FUTO's Voice Input
- * settings (Phase 2d, extended with engine deletion and Keep-engine-ready).
+ * Boyboard — the Speech engine settings sub-page of FUTO's Voice input
+ * settings (Phase 2d, extended with engine deletion and Keep-engine-ready,
+ * then moved from an in-page section to its own FUTO-style sub-page).
  *
  * FUTO's built-in voice input runs on the embedded Marmalade engine (see
  * SttRecognizer / BoyboardSpeech), but an engine's model files are not in the
- * APK — they download at runtime. This section lets the user pull the two
- * Parakeet engines without leaving the keyboard settings: name + size + a
- * Download button with live progress, which engine dictation actually uses
+ * APK — they download at runtime. FUTO's pattern for a settings group that
+ * needs its own space is a navigation row (icon + title + subtitle + arrow)
+ * opening a dedicated UserSettingsMenu page — the shape the stock Voice input
+ * page used for its whisper-era "Models" item, and Keyboard settings uses for
+ * Size/More keys. The "Speech engine" row on the Voice input page opens this
+ * page; the one-line description lives on that row (FUTO puts nav-item
+ * descriptions there), not under an in-page header.
+ *
+ * The page lists the two Parakeet engines (name + size + languages) with a
+ * Download button and live progress, which engine dictation actually uses
  * ("In use"), a Use button to switch between installed engines, and Delete
  * (with confirmation) to free a model's files. "Keep engine ready" is the
  * engine's keepModelLoaded setting: hold the model in memory between
  * dictations for faster starts, at the cost of memory.
  *
  * The rows are FUTO's own settings components (SettingItem / SettingToggleRaw)
- * so the section reads like the rest of the settings — same 20sp row titles,
+ * so the page reads like the rest of the settings — same 20sp row titles,
  * same row height and icon gutter — and picks up the framework's future
- * styling changes for free instead of drifting as a hand-rolled Material3
- * block. Bindings are unchanged: BoyboardSpeech.installer (InstallState
- * StateFlow, uninstall), BoyboardSpeech.downloads (start), BoyboardSpeech.settings
- * (prefs Flow + setters), and BoyboardSpeech.manager().activeEngine — the same
- * StateFlow SpeechEngineManager resolves its engine choice from, so it updates
- * live when another engine is picked. Engine ids match stt-core's
- * SttEngineCatalog; sizes are the catalog's file totals.
+ * styling changes for free. Bindings are unchanged: BoyboardSpeech.installer
+ * (InstallState StateFlow, uninstall), BoyboardSpeech.downloads (start),
+ * BoyboardSpeech.settings (prefs Flow + setters), and BoyboardSpeech.manager()
+ * .activeEngine — the same StateFlow SpeechEngineManager resolves its engine
+ * choice from, so it updates live when another engine is picked. Engine ids
+ * match stt-core's SttEngineCatalog; sizes are the catalog's file totals.
  */
 
 // SttEngineCatalog ids. Kept as literals so this file does not depend on
@@ -67,45 +77,49 @@ internal const val PARAKEET_110M_ID = "parakeet-tdt-110m-en"
 
 private const val TAG = "BoyboardSttEngines"
 
-@Composable
-fun BoyboardSttEngineSection() {
-    // init() runs from the Application class, so this is only false in edge
-    // cases (e.g. a provider crash); render nothing rather than touch the
-    // lateinit graph.
-    if (!BoyboardSpeech.isInitialized()) return
-    val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
-
-    Column {
-        // Section header: FUTO's in-page header pattern — a Heading.Medium text
-        // inset 16dp (the same style as Home.kt/Typing.kt) — followed by the
-        // rows as native SettingItems, full-width like every other row on the
-        // page.
-        Text(
-            stringResource(R.string.voice_input_settings_engine_title),
-            style = Typography.Heading.Medium,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
-        )
-        Text(
-            stringResource(R.string.voice_input_settings_engine_desc),
-            style = Typography.SmallMl,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
-        )
-        BoyboardSttEngineRow(
-            engineId = PARAKEET_ULTRA_ID,
-            displayName = stringResource(R.string.voice_input_settings_engine_ultra_name),
-            detail = stringResource(R.string.voice_input_settings_engine_ultra_detail),
-        )
-        BoyboardSttEngineRow(
-            engineId = PARAKEET_110M_ID,
-            displayName = stringResource(R.string.voice_input_settings_engine_small_name),
-            detail = stringResource(R.string.voice_input_settings_engine_small_detail),
-        )
-        prefsState?.let { prefs ->
-            BoyboardKeepReadyRow(checked = prefs.keepModelLoaded)
-        }
-    }
-}
+/**
+ * Settings → Voice input → Speech engine. Registered in SettingsMenus, so it
+ * gets its own nav route (title bar + back arrow) and its rows are searchable.
+ *
+ * The visibilityCheck mirrors the gate on the nav row (hidden while an
+ * external voice engine is selected — the built-in engine's settings don't
+ * apply then); it only affects the settings search, which skips menus whose
+ * check fails. Inlined rather than shared with VoiceInput.kt's val: a
+ * cross-file reference at construction time would create a top-level
+ * class-initializer cycle (VoiceInputMenu needs this menu's navPath and vice
+ * versa), which can NPE depending on which file initializes first.
+ */
+val BoyboardSpeechEngineMenu = UserSettingsMenu(
+    title = R.string.voice_input_settings_engine_title,
+    navPath = "boyboardSpeechEngine",
+    registerNavPath = true,
+    visibilityCheck = { useDataStoreValue(USE_SYSTEM_VOICE_INPUT) == false },
+    settings = listOf(
+        UserSetting(
+            name = R.string.voice_input_settings_engine_ultra_name,
+        ) {
+            BoyboardSttEngineRow(
+                engineId = PARAKEET_ULTRA_ID,
+                displayName = stringResource(R.string.voice_input_settings_engine_ultra_name),
+                detail = stringResource(R.string.voice_input_settings_engine_ultra_detail),
+            )
+        },
+        UserSetting(
+            name = R.string.voice_input_settings_engine_small_name,
+        ) {
+            BoyboardSttEngineRow(
+                engineId = PARAKEET_110M_ID,
+                displayName = stringResource(R.string.voice_input_settings_engine_small_name),
+                detail = stringResource(R.string.voice_input_settings_engine_small_detail),
+            )
+        },
+        UserSetting(
+            name = R.string.voice_input_settings_keep_ready,
+        ) {
+            BoyboardKeepReadyRow()
+        },
+    )
+)
 
 // internal: the first-run welcome (BoyboardWelcome.kt) reuses the row so
 // download/Use/In-use/Delete behave identically in both places.
@@ -275,7 +289,10 @@ private fun BoyboardDeleteTextButton(onClick: () -> Unit) {
 
 /** Settings → Keep engine ready: SpeechPrefs.keepModelLoaded. */
 @Composable
-private fun BoyboardKeepReadyRow(checked: Boolean) {
+private fun BoyboardKeepReadyRow() {
+    if (!BoyboardSpeech.isInitialized()) return
+    val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
+    val checked = prefsState?.keepModelLoaded ?: return
     val scope = rememberCoroutineScope()
     SettingToggleRaw(
         title = stringResource(R.string.voice_input_settings_keep_ready),

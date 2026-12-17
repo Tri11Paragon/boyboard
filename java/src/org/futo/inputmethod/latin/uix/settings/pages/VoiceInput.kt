@@ -13,12 +13,13 @@ import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
 import org.futo.inputmethod.latin.uix.settings.DropDownPickerSettingItem
+import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
-import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
+import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
 import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
 
 private val visibilityCheckNotSystemVoiceInput = @Composable {
@@ -146,28 +147,43 @@ val VoiceInputMenu = UserSettingsMenu(
             setting = ANIMATE_BUBBLE
         ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
-        // Boyboard: the embedded Marmalade engine's own settings, replacing the
-        // whisper-era toggles that used to sit here (personal dictionary, Bluetooth
-        // mic, audio focus, symbol suppression, long-form, VAD autostop, verbose
-        // progress) and the whisper "Models" link. Those keys only ever fed the
-        // whisper decoder/recorder, which SttRecognizer no longer uses — verified
-        // dead before removal. The two toggles above are still live (indication
+        // Boyboard: the embedded Marmalade engine's settings, in FUTO's own
+        // sub-page shape — the same pattern this page used for its whisper-era
+        // "Models" item and Keyboard settings uses for Size/More keys: a nav
+        // row (icon + title + subtitle + arrow) opening a dedicated
+        // UserSettingsMenu page. The one-line description lives on the nav row
+        // (FUTO puts nav-item descriptions there), not under an in-page header.
+        // These replace the whisper-era toggles that used to sit here (personal
+        // dictionary, Bluetooth mic, audio focus, symbol suppression, long-form,
+        // VAD autostop, verbose progress) — keys that only ever fed the whisper
+        // decoder/recorder, which SttRecognizer no longer uses, verified dead
+        // before removal. The two toggles above are still live (indication
         // sounds: VoiceInputActionWindow; animations: RecognizerView's bubble).
-        userSettingDecorationOnly {
-            BoyboardSttEngineSection()
-        }.copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+        userSettingNavigationItem(
+            title = R.string.voice_input_settings_engine_title,
+            subtitle = R.string.voice_input_settings_engine_desc,
+            style = NavigationItemStyle.Misc,
+            navigateTo = BoyboardSpeechEngineMenu.navPath,
+            icon = R.drawable.mic_fill
+        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
         // Boyboard: Marmalade's end-of-speech modes for the voice keyboard
         // (Tap to stop / Smart Turn / pause / end word) plus the pause length.
-        userSettingDecorationOnly {
-            BoyboardEndOfSpeechSection()
-        }.copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+        userSettingNavigationItem(
+            title = R.string.voice_input_settings_end_title,
+            subtitle = R.string.voice_input_settings_end_desc,
+            style = NavigationItemStyle.Misc,
+            navigateTo = BoyboardEndOfSpeechMenu.navPath,
+        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
         // Boyboard: Marmalade's :textproc cleanup switches (fillers, voice
         // commands, punctuation words, digits, capitalization).
-        userSettingDecorationOnly {
-            BoyboardCleanupSection()
-        }.copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+        userSettingNavigationItem(
+            title = R.string.voice_input_settings_cleanup_title,
+            subtitle = R.string.voice_input_settings_cleanup_desc,
+            style = NavigationItemStyle.Misc,
+            navigateTo = BoyboardCleanupMenu.navPath,
+        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
         //}
     )
 )

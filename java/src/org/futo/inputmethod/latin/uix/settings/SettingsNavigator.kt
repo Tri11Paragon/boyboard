@@ -26,6 +26,9 @@ import org.futo.inputmethod.latin.uix.settings.pages.AdvancedParametersScreen
 import org.futo.inputmethod.latin.uix.settings.pages.AlreadyPaidDialog
 import org.futo.inputmethod.latin.uix.settings.pages.BlacklistScreen
 import org.futo.inputmethod.latin.uix.settings.pages.BlacklistScreenLite
+import org.futo.inputmethod.latin.uix.settings.pages.BoyboardCleanupMenu
+import org.futo.inputmethod.latin.uix.settings.pages.BoyboardEndOfSpeechMenu
+import org.futo.inputmethod.latin.uix.settings.pages.BoyboardSpeechEngineMenu
 import org.futo.inputmethod.latin.uix.settings.pages.CreditsScreen
 import org.futo.inputmethod.latin.uix.settings.pages.CreditsScreenLite
 import org.futo.inputmethod.latin.uix.settings.pages.DevEditTextVariationsScreen
@@ -106,6 +109,11 @@ val SettingsMenus = listOf(
     PredictiveTextMenu,
     BlacklistScreenLite,
     VoiceInputMenu,
+    // Boyboard: the embedded Marmalade engine's settings sub-pages, opened
+    // from the Voice input page's nav rows.
+    BoyboardSpeechEngineMenu,
+    BoyboardEndOfSpeechMenu,
+    BoyboardCleanupMenu,
     ActionsScreen,
     HelpMenu,
     MiscMenu,
