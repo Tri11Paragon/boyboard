@@ -47,6 +47,7 @@ import org.futo.inputmethod.latin.uix.getSettingBlocking
 import org.futo.inputmethod.latin.uix.getSettingFlow
 import org.futo.inputmethod.latin.uix.theme.ThemeOption
 import org.futo.inputmethod.latin.uix.theme.UixThemeAuto
+import org.futo.inputmethod.latin.uix.settings.pages.BoyboardWelcomeGate
 import org.futo.inputmethod.latin.uix.theme.getThemeOption
 import org.futo.inputmethod.latin.uix.theme.orDefault
 import org.futo.inputmethod.latin.xlm.ModelPaths
@@ -186,7 +187,12 @@ class SettingsActivity : ComponentActivity(), DynamicThemeProviderOwner {
                                     inputMethodSelected.value,
                                     doublePackage.value
                                 ) {
-                                    SettingsNavigator(navController = navController)
+                                    // Boyboard: first-run welcome — the engine pick
+                                    // with a recommendation — before the settings
+                                    // home, for phones with no speech engine yet.
+                                    BoyboardWelcomeGate {
+                                        SettingsNavigator(navController = navController)
+                                    }
                                 }
                             }
                         }

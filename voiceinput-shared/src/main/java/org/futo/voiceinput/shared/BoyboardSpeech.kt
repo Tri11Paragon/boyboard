@@ -78,6 +78,14 @@ object BoyboardSpeech {
     /** True once [init] has built the graph. */
     fun isInitialized(): Boolean = initialized
 
+    /**
+     * Boyboard: true when at least one non-developer engine's files are on
+     * disk. The first-run welcome gate and the mic-key guard both ask this;
+     * false before [init] (nothing can be checked yet).
+     */
+    fun hasInstalledEngine(): Boolean =
+        initialized && SttEngineCatalog.engines.any { !it.developer && installer.installedModel(it.id) != null }
+
     @Synchronized
     fun init(context: Context) {
         if (initialized) return

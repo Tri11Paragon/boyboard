@@ -310,7 +310,11 @@ private class VoiceInputActionWindow(
     }
 }
 
-private class VoiceInputNoModelWindow(val locale: Locale) : ActionWindow() {
+// Boyboard: repurposed from the whisper-era "no model for this language"
+// window — with no Marmalade engine installed, tapping the mic lands here
+// instead of a dead recognizer; tapping the message opens the Speech engine
+// section of the settings (the engine picker).
+private class VoiceInputNoModelWindow : ActionWindow() {
     @Composable
     override fun windowName(): String {
         return stringResource(R.string.action_voice_input_title)
@@ -318,7 +322,24 @@ private class VoiceInputNoModelWindow(val locale: Locale) : ActionWindow() {
 
     @Composable
     override fun WindowContents(keyboardShown: Boolean) {
-        NoModelInstalled(locale)
+        val context = LocalContext.current
+        Box(modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                enabled = true,
+                onClickLabel = null,
+                onClick = {
+                    SettingsActivity.openToNavDest(context, "voiceInput")
+                },
+                role = null,
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() })) {
+            Text(
+                stringResource(R.string.action_voice_input_no_engine_installed),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(8.dp), textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -330,17 +351,24 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
     windowImpl = { manager, persistentState ->
         val locales = manager.getActiveLocales()
 
-        // Boyboard: dictation runs on the embedded Marmalade STT engine
-        // (SttRecognizer), which ignores the whisper model entirely — so don't gate
-        // on a whisper model. When none matches the locale, the built-in English
-        // model serves only as an inert placeholder for the window's now-unused
-        // ModelLoader parameter; it is never loaded for inference.
-        val model = ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
-            ?: BUILTIN_ENGLISH_MODEL
+        // Boyboard: with no engine installed there is nothing to dictate
+        // with — open the no-engine window, a guide to the engine picker,
+        // instead of a recognizer that can only fail.
+        if (BoyboardSpeech.isInitialized() && !BoyboardSpeech.hasInstalledEngine()) {
+            VoiceInputNoModelWindow()
+        } else {
+            // Boyboard: dictation runs on the embedded Marmalade STT engine
+            // (SttRecognizer), which ignores the whisper model entirely — so don't gate
+            // on a whisper model. When none matches the locale, the built-in English
+            // model serves only as an inert placeholder for the window's now-unused
+            // ModelLoader parameter; it is never loaded for inference.
+            val model = ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
+                ?: BUILTIN_ENGLISH_MODEL
 
-        VoiceInputActionWindow(
-            manager = manager, state = persistentState as VoiceInputPersistentState,
-            locales = locales, model = model
-        )
+            VoiceInputActionWindow(
+                manager = manager, state = persistentState as VoiceInputPersistentState,
+                locales = locales, model = model
+            )
+        }
     }
 )

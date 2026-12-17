@@ -660,6 +660,22 @@
     <string name="voice_input_settings_cleanup_capitalize_desc">A capital letter at the start of each sentence and line. Nothing is ever lowercased.</string>
     <string name="voice_input_settings_cleanup_english_only">English only</string>
 
+    <!-- Boyboard: first-run welcome (engine pick with a recommendation) -->
+    <string name="boyboard_welcome_title">Welcome to Boyboard</string>
+    <string name="boyboard_welcome_body">Boyboard is FUTO Keyboard with offline voice input built in: dictation runs entirely on this phone, and no audio is sent anywhere. The mic key needs a speech engine — download the recommended one below, or pick another.</string>
+    <string name="boyboard_welcome_checking">Checking this phone…</string>
+    <string name="boyboard_welcome_recommended">Recommended for this phone</string>
+    <string name="boyboard_welcome_reason_best_fit">The most accurate engine that fits this phone.</string>
+    <string name="boyboard_welcome_reason_lighter">A lighter engine — a more accurate one needs more memory than this phone has.</string>
+    <string name="boyboard_welcome_reason_slow">The most accurate option here, but it may run slowly on this phone.</string>
+    <string name="boyboard_welcome_reason_low_memory">The smallest engine that fits this phone.</string>
+    <string name="boyboard_welcome_reason_uncovered">No engine speaks your language yet — this English engine is the closest fit.</string>
+    <string name="boyboard_welcome_engine_detail">%1$d MB · %2$d languages</string>
+    <string name="boyboard_welcome_skip">Skip for now</string>
+    <string name="boyboard_welcome_done">Done</string>
+    <!-- Boyboard: the mic-key guide when no speech engine is installed -->
+    <string name="action_voice_input_no_engine_installed">No speech engine is installed yet.\nTap to choose one.</string>
+
     <!-- Prediction menu -->
     <string name="prediction_settings_title">Text Prediction</string>
     <string name="prediction_settings_transformer">Transformer LM</string>

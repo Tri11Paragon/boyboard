@@ -56,8 +56,9 @@ import org.futo.voiceinput.shared.BoyboardSpeech
 
 // SttEngineCatalog ids. Kept as literals so this file does not depend on
 // catalog internals; they are stable for these two engines.
-private const val PARAKEET_ULTRA_ID = "parakeet-ultra"
-private const val PARAKEET_110M_ID = "parakeet-tdt-110m-en"
+// internal: the first-run welcome (BoyboardWelcome.kt) shows the same rows.
+internal const val PARAKEET_ULTRA_ID = "parakeet-ultra"
+internal const val PARAKEET_110M_ID = "parakeet-tdt-110m-en"
 
 private const val TAG = "BoyboardSttEngines"
 
@@ -101,8 +102,10 @@ fun BoyboardSttEngineSection() {
     }
 }
 
+// internal: the first-run welcome (BoyboardWelcome.kt) reuses the row so
+// download/Use/In-use/Delete behave identically in both places.
 @Composable
-private fun BoyboardSttEngineRow(
+internal fun BoyboardSttEngineRow(
     engineId: String,
     displayName: String,
     detail: String,
