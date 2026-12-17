@@ -12,7 +12,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import app.marmalade.stt.install.InstallState
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.settings.SettingItem
+import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.voiceinput.shared.BoyboardSpeech
 
@@ -46,12 +47,16 @@ import org.futo.voiceinput.shared.BoyboardSpeech
  * engine's keepModelLoaded setting: hold the model in memory between
  * dictations for faster starts, at the cost of memory.
  *
- * Backed by BoyboardSpeech.installer (InstallState StateFlow, uninstall),
- * BoyboardSpeech.downloads (start), BoyboardSpeech.settings (prefs Flow +
- * setters), and BoyboardSpeech.manager().activeEngine — the same StateFlow
- * SpeechEngineManager resolves its engine choice from, so it updates live
- * when another engine is picked. Engine ids match stt-core's SttEngineCatalog;
- * sizes are the catalog's file totals.
+ * The rows are FUTO's own settings components (SettingItem / SettingToggleRaw)
+ * so the section reads like the rest of the settings — same 20sp row titles,
+ * same row height and icon gutter — and picks up the framework's future
+ * styling changes for free instead of drifting as a hand-rolled Material3
+ * block. Bindings are unchanged: BoyboardSpeech.installer (InstallState
+ * StateFlow, uninstall), BoyboardSpeech.downloads (start), BoyboardSpeech.settings
+ * (prefs Flow + setters), and BoyboardSpeech.manager().activeEngine — the same
+ * StateFlow SpeechEngineManager resolves its engine choice from, so it updates
+ * live when another engine is picked. Engine ids match stt-core's
+ * SttEngineCatalog; sizes are the catalog's file totals.
  */
 
 // SttEngineCatalog ids. Kept as literals so this file does not depend on
@@ -70,33 +75,33 @@ fun BoyboardSttEngineSection() {
     if (!BoyboardSpeech.isInitialized()) return
     val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
 
-    Column(modifier = Modifier.padding(16.dp)) {
-        // Section headers use FUTO's Heading.Medium (20sp, the same style as
-        // the in-page headers in Home.kt/Typing.kt) so they read as separators;
-        // option rows below keep the smaller Material3 body sizes.
+    Column {
+        // Section header: FUTO's in-page header pattern — a Heading.Medium text
+        // inset 16dp (the same style as Home.kt/Typing.kt) — followed by the
+        // rows as native SettingItems, full-width like every other row on the
+        // page.
         Text(
             stringResource(R.string.voice_input_settings_engine_title),
             style = Typography.Heading.Medium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
-        Spacer(Modifier.height(2.dp))
         Text(
             stringResource(R.string.voice_input_settings_engine_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = Typography.SmallMl,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
         )
-        Spacer(Modifier.height(12.dp))
         BoyboardSttEngineRow(
             engineId = PARAKEET_ULTRA_ID,
             displayName = stringResource(R.string.voice_input_settings_engine_ultra_name),
             detail = stringResource(R.string.voice_input_settings_engine_ultra_detail),
         )
-        Spacer(Modifier.height(10.dp))
         BoyboardSttEngineRow(
             engineId = PARAKEET_110M_ID,
             displayName = stringResource(R.string.voice_input_settings_engine_small_name),
             detail = stringResource(R.string.voice_input_settings_engine_small_detail),
         )
         prefsState?.let { prefs ->
-            Spacer(Modifier.height(8.dp))
             BoyboardKeepReadyRow(checked = prefs.keepModelLoaded)
         }
     }
@@ -119,81 +124,93 @@ internal fun BoyboardSttEngineRow(
     val scope = rememberCoroutineScope()
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
 
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(displayName, style = MaterialTheme.typography.bodyLarge)
-            Text(detail, style = MaterialTheme.typography.bodySmall)
-        }
-        Spacer(Modifier.width(8.dp))
-        val s = state
-        when {
-            // The engine dictation is actually using. Only marked when its files
-            // are present — with nothing installed the active choice is just the
-            // catalog default, which would be a lie to mark "In use".
-            s is InstallState.Installed && activeEngine.id == engineId -> Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.voice_input_settings_engine_in_use),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                BoyboardDeleteTextButton { confirmingDelete = true }
-            }
-
-            // Files on disk but not the active engine: offer the switch.
-            s is InstallState.Installed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.voice_input_settings_engine_installed),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = {
-                    scope.launch { BoyboardSpeech.settings.setSelectedEngine(engineId) }
-                }) {
-                    Text(stringResource(R.string.voice_input_settings_engine_use))
-                }
-                BoyboardDeleteTextButton { confirmingDelete = true }
-            }
-
-            s is InstallState.Downloading -> {
-                val fraction =
-                    if (s.totalBytes > 0) s.bytesDone.toFloat() / s.totalBytes else 0f
-                Column(modifier = Modifier.weight(1f)) {
+    val s = state
+    // Compute the download progress body up front and hand SettingItem a plain
+    // reference. A lambda literal sitting as the last expression of the
+    // subcontent argument — right after the stringResource(...) call — is
+    // mis-parsed as that call's trailing lambda, so the lambda goes through a
+    // typed local instead.
+    val downloadSubcontent: (@Composable () -> Unit)? =
+        if (s is InstallState.Downloading) {
+            val fraction = if (s.totalBytes > 0) s.bytesDone.toFloat() / s.totalBytes else 0f
+            val progress = stringResource(
+                R.string.voice_input_settings_engine_progress,
+                s.bytesDone / 1_000_000,
+                s.totalBytes / 1_000_000,
+                s.currentFile,
+            )
+            val content: @Composable () -> Unit = {
+                Column {
                     LinearProgressIndicator(
                         progress = fraction,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        stringResource(
-                            R.string.voice_input_settings_engine_progress,
-                            s.bytesDone / 1_000_000,
-                            s.totalBytes / 1_000_000,
-                            s.currentFile,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
+                        progress,
+                        style = Typography.SmallMl,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-
-            s is InstallState.Paused -> Button(
-                onClick = { BoyboardSpeech.downloads.start(engineId) },
-            ) {
-                Text(stringResource(R.string.voice_input_settings_engine_resume))
-            }
-
-            else -> Button(
-                onClick = { BoyboardSpeech.downloads.start(engineId) },
-            ) {
-                Text(
-                    stringResource(
-                        if (s is InstallState.Failed || s is InstallState.Corrupt)
-                            R.string.voice_input_settings_engine_retry
-                        else
-                            R.string.voice_input_settings_engine_download
+            content
+        } else null
+    SettingItem(
+        title = displayName,
+        // While downloading, the row body shows live progress in place of the
+        // size/language detail (SettingItem shows subtitle or subcontent, not
+        // both).
+        subtitle = if (s !is InstallState.Downloading) detail else null,
+        subcontent = downloadSubcontent,
+    ) {
+        // Trailing control. The Downloading state draws its progress in the row
+        // body, so it has no trailing control here.
+        if (s !is InstallState.Downloading) {
+            when {
+                // The engine dictation is actually using. Only marked when its
+                // files are present — with nothing installed the active choice
+                // is just the catalog default, which would be a lie to mark
+                // "In use".
+                s is InstallState.Installed && activeEngine.id == engineId -> Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.voice_input_settings_engine_in_use),
+                        style = Typography.SmallMl,
+                        color = MaterialTheme.colorScheme.primary,
                     )
-                )
+                    BoyboardDeleteTextButton { confirmingDelete = true }
+                }
+
+                // Files on disk but not the active engine: offer the switch.
+                s is InstallState.Installed -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = {
+                        scope.launch { BoyboardSpeech.settings.setSelectedEngine(engineId) }
+                    }) {
+                        Text(stringResource(R.string.voice_input_settings_engine_use))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    BoyboardDeleteTextButton { confirmingDelete = true }
+                }
+
+                s is InstallState.Paused -> Button(
+                    onClick = { BoyboardSpeech.downloads.start(engineId) },
+                ) {
+                    Text(stringResource(R.string.voice_input_settings_engine_resume))
+                }
+
+                else -> Button(
+                    onClick = { BoyboardSpeech.downloads.start(engineId) },
+                ) {
+                    Text(
+                        stringResource(
+                            if (s is InstallState.Failed || s is InstallState.Corrupt)
+                                R.string.voice_input_settings_engine_retry
+                            else
+                                R.string.voice_input_settings_engine_download
+                        )
+                    )
+                }
             }
         }
     }
@@ -212,7 +229,7 @@ internal fun BoyboardSttEngineRow(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             stringResource(R.string.voice_input_settings_delete_engine_in_use),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = Typography.SmallMl,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -260,32 +277,15 @@ private fun BoyboardDeleteTextButton(onClick: () -> Unit) {
 @Composable
 private fun BoyboardKeepReadyRow(checked: Boolean) {
     val scope = rememberCoroutineScope()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.voice_input_settings_keep_ready),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                stringResource(R.string.voice_input_settings_keep_ready_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = { on ->
-                scope.launch {
-                    runCatching { BoyboardSpeech.settings.setKeepModelLoaded(on) }
-                        .onFailure { Log.w(TAG, "Keep-engine-ready setting failed", it) }
-                }
-            },
-        )
-    }
+    SettingToggleRaw(
+        title = stringResource(R.string.voice_input_settings_keep_ready),
+        enabled = checked,
+        subtitle = stringResource(R.string.voice_input_settings_keep_ready_desc),
+        setValue = { on ->
+            scope.launch {
+                runCatching { BoyboardSpeech.settings.setKeepModelLoaded(on) }
+                    .onFailure { Log.w(TAG, "Keep-engine-ready setting failed", it) }
+            }
+        },
+    )
 }

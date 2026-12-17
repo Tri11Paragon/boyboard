@@ -1,7 +1,6 @@
 package org.futo.inputmethod.latin.uix.settings.pages
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +45,8 @@ import app.marmalade.stt.speech.Patience
 import app.marmalade.stt.speech.SessionOptions
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.settings.SettingItem
+import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.voiceinput.shared.BoyboardSpeech
 import kotlin.math.roundToInt
@@ -58,8 +58,10 @@ import kotlin.math.roundToInt
  * Both sections bind directly to the embedded engine's settings stores
  * ([BoyboardSpeech.settings] / [BoyboardSpeech.textProcSettings], the same
  * DataStore-backed stores SpeechEngineManager and the text pipelines read), so
- * a change here takes effect on the next dictation — no FUTO-side mirror of
- * the values.
+ * a change here takes effect on the next dictation — no FUTO-side mirror of the
+ * values. The rows are FUTO's own settings components (SettingItem /
+ * SettingToggleRaw) so the sections read like the rest of the settings and
+ * inherit the framework's styling; only the bindings are Boyboard-specific.
  *
  * End of speech exposes the voice-keyboard end modes only
  * ([SpeechPrefs.KEYBOARD_ENDS]); Marmalade's "Other apps" choice belongs to
@@ -89,19 +91,21 @@ fun BoyboardEndOfSpeechSection() {
     val prefs = prefsState ?: return
     val scope = rememberCoroutineScope()
 
-    Column(modifier = Modifier.padding(16.dp)) {
-        // Section headers use FUTO's Heading.Medium (20sp, the same style as
-        // the in-page headers in Home.kt/Typing.kt) so they read as separators;
-        // option rows below keep the smaller Material3 body sizes.
+    Column {
+        // Section header: FUTO's in-page header pattern (Heading.Medium inset
+        // 16dp), then the rows as native SettingItems, full-width like the rest
+        // of the page.
         Text(
             stringResource(R.string.voice_input_settings_end_title),
             style = Typography.Heading.Medium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
         Text(
             stringResource(R.string.voice_input_settings_end_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = Typography.SmallMl,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
         )
-        Spacer(Modifier.height(4.dp))
 
         var choosingEnd by rememberSaveable { mutableStateOf(false) }
         BoyboardSettingRow(
@@ -194,22 +198,24 @@ private fun Patience.descriptionRes(): Int = when (this) {
 /**
  * Pause length: how long a pause must be to end a sentence. The dragged value
  * is kept locally and saved when the user lets go, so a drag saves once and
- * someone who never moves it keeps the stored/default value.
+ * someone who never moves it keeps the stored/default value. Styled with
+ * FUTO's type scale so it sits with the native rows above and below it.
  */
 @Composable
 private fun BoyboardPauseSlider(seconds: Float, onFinished: (Float) -> Unit) {
     var dragged by remember(seconds) { mutableFloatStateOf(seconds) }
     val shown = (dragged * 10f).roundToInt() / 10f
-    Column {
+    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.voice_input_settings_pause_length),
-                style = MaterialTheme.typography.bodyLarge,
+                style = Typography.Heading.RegularMl,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 stringResource(R.string.voice_input_settings_pause_value, shown),
-                style = MaterialTheme.typography.bodyMedium,
+                style = Typography.SmallMl,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Slider(
@@ -223,7 +229,7 @@ private fun BoyboardPauseSlider(seconds: Float, onFinished: (Float) -> Unit) {
         )
         Text(
             stringResource(R.string.voice_input_settings_pause_length_desc),
-            style = MaterialTheme.typography.bodySmall,
+            style = Typography.SmallMl,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -249,14 +255,21 @@ private fun BoyboardEndWordsField(words: List<String>, onSave: (String) -> Unit)
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
-        label = { Text(stringResource(R.string.voice_input_settings_end_words)) },
-        supportingText = { Text(stringResource(R.string.voice_input_settings_end_words_hint)) },
+        label = {
+            Text(stringResource(R.string.voice_input_settings_end_words), style = Typography.SmallMl)
+        },
+        supportingText = {
+            Text(
+                stringResource(R.string.voice_input_settings_end_words_hint),
+                style = Typography.SmallMl,
+            )
+        },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
             .onFocusChanged { if (!it.isFocused) save() },
     )
 }
@@ -272,16 +285,20 @@ fun BoyboardCleanupSection() {
     val settings = BoyboardSpeech.textProcSettings
     val english = config.isEnglish
 
-    Column(modifier = Modifier.padding(16.dp)) {
+    Column {
+        // Section header: FUTO's in-page header pattern (Heading.Medium inset
+        // 16dp), then the switches as native SettingToggleRaw rows.
         Text(
             stringResource(R.string.voice_input_settings_cleanup_title),
             style = Typography.Heading.Medium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
         Text(
             stringResource(R.string.voice_input_settings_cleanup_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = Typography.SmallMl,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
         )
-        Spacer(Modifier.height(4.dp))
 
         BoyboardSwitchRow(
             title = stringResource(R.string.voice_input_settings_cleanup_fillers),
@@ -304,7 +321,6 @@ fun BoyboardCleanupSection() {
             supporting = englishNote(english, R.string.voice_input_settings_cleanup_punctuation_desc),
             checked = config.spokenPunctuation,
             enabled = english && config.spokenCommands,
-            indent = true,
         ) { on -> scope.launch { settings.setSpokenPunctuation(on) } }
 
         BoyboardSwitchRow(
@@ -328,36 +344,22 @@ fun BoyboardCleanupSection() {
 private fun englishNote(english: Boolean, @StringRes desc: Int): String =
     if (english) stringResource(desc) else stringResource(R.string.voice_input_settings_cleanup_english_only)
 
+/** A cleanup switch as FUTO's native toggle row (greyed out while disabled). */
 @Composable
 private fun BoyboardSwitchRow(
     title: String,
     supporting: String,
     checked: Boolean,
     enabled: Boolean,
-    indent: Boolean = false,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = if (indent) 16.dp else 0.dp,
-                top = 8.dp,
-                bottom = 8.dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
-    }
+    SettingToggleRaw(
+        title = title,
+        enabled = checked,
+        subtitle = supporting,
+        disabled = !enabled,
+        setValue = onChange,
+    )
 }
 
 // ---------------------------------------------------------------- Shared bits
@@ -365,21 +367,12 @@ private fun BoyboardSwitchRow(
 /** A settings row: title over a supporting line, whole row clickable. */
 @Composable
 private fun BoyboardSettingRow(label: String, supporting: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    SettingItem(
+        title = label,
+        subtitle = supporting,
+        onClick = onClick,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        // No trailing control; the current value is the supporting line.
     }
 }
 
@@ -418,10 +411,10 @@ private fun <T> BoyboardChoiceDialog(
                         RadioButton(selected = choice == selected, onClick = null)
                         Spacer(Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(label(choice), style = MaterialTheme.typography.bodyLarge)
+                            Text(label(choice), style = Typography.Body.Medium)
                             Text(
                                 description(choice),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = Typography.SmallMl,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

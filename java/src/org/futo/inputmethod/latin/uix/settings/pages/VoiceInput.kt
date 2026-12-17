@@ -25,6 +25,22 @@ private val visibilityCheckNotSystemVoiceInput = @Composable {
     useDataStoreValue(USE_SYSTEM_VOICE_INPUT) == false
 }
 
+/**
+ * Boyboard: whether any installed IME exposes a voice-input service — i.e.
+ * whether the external-engine dropdown below has anything to offer besides
+ * the built-in engine. The dropdown is hidden when there are no external
+ * options and none is currently selected, so it never renders as a dead
+ * one-entry picker (the common case: no third-party voice IME installed).
+ */
+@Composable
+private fun anyExternalVoiceInputInstalled(): Boolean {
+    val context = LocalContext.current
+    val imm = context.getSystemService<InputMethodManager>() ?: return false
+    return imm.enabledInputMethodList.any { im ->
+        (0 until im.subtypeCount).map { im.getSubtypeAt(it) }.any { it.mode.lowercase() == "voice" }
+    }
+}
+
 private data class VoiceIMEInfo(
     val builtin: Boolean,
     val name: String,
@@ -54,7 +70,15 @@ val VoiceInputMenu = UserSettingsMenu(
             searchTagList = listOf(
                 R.string.voice_input_settings_disable_builtin_voice_input,
                 R.string.voice_input_settings_disable_builtin_voice_input_subtitle
-            )
+            ),
+            // Boyboard: hide the external-engine dropdown when it would have
+            // nothing to offer (no installed IME exposes a voice service and
+            // none is currently selected). It otherwise renders as a dead
+            // one-entry picker. Reappears as soon as an external engine is
+            // installed or selected; the built-in engine stays the default.
+            visibilityCheck = {
+                useDataStoreValue(USE_SYSTEM_VOICE_INPUT) || anyExternalVoiceInputInstalled()
+            }
         ) {
             val useExternal = useDataStore(USE_SYSTEM_VOICE_INPUT)
             val externalPkg = useDataStore(SYSTEM_VOICE_INPUT_PACKAGE)
