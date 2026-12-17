@@ -247,11 +247,11 @@ fun LanguageSurface(
                     Spacer(modifier = Modifier.height(32.dp))
                 }
 
-                LanguageConfigurable(
-                    kind = FileKind.VoiceInput,
-                    selection = item.options.voiceInputModel
-                        ?: stringResource(R.string.language_settings_resource_none)
-                ) { onConfigurableSelected(FileKind.VoiceInput) }
+                // Boyboard: no per-language voice input model row. Dictation runs
+                // on the embedded Marmalade STT engine (Parakeet), whose engines are
+                // managed in Settings → Voice input → Speech engine. The whisper-era
+                // per-language model (item.options.voiceInputModel, still populated)
+                // is unused; the plumbing stays for a clean revert.
                 LanguageConfigurable(
                     kind = FileKind.Dictionary,
                     selection = item.options.dictionary
@@ -517,16 +517,9 @@ val LanguageSettingsBottom = listOf(
             openModelImporter(nav.context)
         },
     ),
-    userSettingNavigationItem(
-        title = R.string.language_settings_explore_voice_input_models_online,
-        style = NavigationItemStyle.Misc,
-        navigate = { nav ->
-            nav.context.openURI(
-                FileKind.VoiceInput.getAddonUrlForLocale(null),
-                true
-            )
-        },
-    ),
+    // Boyboard: removed the whisper-era "Explore voice input models online"
+    // link (keyboard.futo.tech voice-input-models). Speech engine management
+    // lives in Settings → Voice input → Speech engine.
     userSettingNavigationItem(
         title = R.string.language_settings_explore_dictionaries_online,
         style = NavigationItemStyle.Misc,
