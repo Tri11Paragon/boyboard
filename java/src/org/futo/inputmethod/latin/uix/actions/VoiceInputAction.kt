@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.marmalade.stt.speech.EngineHold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -48,6 +49,7 @@ import org.futo.inputmethod.latin.uix.utils.ModelOutputSanitizer
 import org.futo.inputmethod.latin.xlm.UserDictionaryObserver
 import org.futo.inputmethod.updates.openURI
 import org.futo.voiceinput.shared.BUILTIN_ENGLISH_MODEL
+import org.futo.voiceinput.shared.BoyboardSpeech
 import org.futo.voiceinput.shared.ModelDoesNotExistException
 import org.futo.voiceinput.shared.RecognizerView
 import org.futo.voiceinput.shared.RecognizerViewListener
@@ -119,6 +121,17 @@ private class VoiceInputActionWindow(
     val model: ModelLoader, val locales: List<Locale>
 ) : ActionWindow(), RecognizerViewListener {
     val context = manager.getContext()
+
+    // Boyboard: the voice-input surface holds the engine's model while this
+    // window is on screen — the same claim Marmalade's VoiceInputService
+    // takes from onStartInputView to onFinishInputView. It keeps repeated
+    // dictations within one open window from reloading the model, and
+    // closing the window hands the model back to SpeechEngineManager's
+    // warm-hold (linger) / onTrimMemory policy instead of freeing it the
+    // moment the session ends. preload = false: the session that starts
+    // right away loads the model itself (upstream's IME surface does the
+    // same); the hold is a claim, not a load.
+    private val engineHold = BoyboardSpeech.manager().hold(preload = false)
 
     private var shouldPlaySounds: Boolean = false
     private fun loadSettings(): RecognizerViewSettings {
@@ -235,6 +248,9 @@ private class VoiceInputActionWindow(
         runBlocking { initJob.cancelAndJoin() }
         recognizerView.value?.cancel()
         state.modelManager.cancelAll()
+        // After the session is torn down, like upstream's onFinishInputView
+        // (abort() then closeEngineHold()).
+        engineHold.close()
         return CloseResult.Default
     }
 
