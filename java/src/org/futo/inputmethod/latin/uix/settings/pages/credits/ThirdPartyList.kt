@@ -34,6 +34,28 @@ val ThirdPartyList: List<ThirdPartyItem> = listOf(
         "Copyright (c) 2023 Georgi Gerganov",
         License.MIT
     ),
+    // Boyboard: the embedded speech engine and what it ships with.
+    TP(
+        "Marmalade STT",
+        "On-device speech-to-text engine powering Boyboard's voice input",
+        "https://github.com/maxwhipw/marmalade-stt-android",
+        "Copyright (c) 2026 marmalade-stt contributors",
+        License.MIT
+    ),
+    TP(
+        "sherpa-onnx",
+        "Speech recognition runtime used by Marmalade STT, with Kaldi-derived components (kaldifst, openfst, kaldi-decoder, kaldi-native-fbank, kissfft)",
+        "https://github.com/k2-fsa/sherpa-onnx",
+        "Copyright (c) the sherpa-onnx authors (k2-fsa)",
+        License.Apache2
+    ),
+    TP(
+        "ONNX Runtime",
+        "Machine learning inference runtime used by Marmalade STT",
+        "https://github.com/microsoft/onnxruntime",
+        "Copyright (c) Microsoft Corporation",
+        License.MIT
+    ),
     TP(
         "mozc",
         "Japanese input powered by mozc",

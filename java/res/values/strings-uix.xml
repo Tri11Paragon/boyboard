@@ -675,6 +675,10 @@
     <string name="boyboard_welcome_done">Done</string>
     <!-- Boyboard: the mic-key guide when no speech engine is installed -->
     <string name="action_voice_input_no_engine_installed">No speech engine is installed yet.\nTap to choose one.</string>
+    <!-- Boyboard: the FUTO Source First license requires modified copies to
+         carry a prominent modification notice; the README carries the long
+         form, this the in-app one (Credits). -->
+    <string name="boyboard_credits_modification_notice">Boyboard is a modified version of FUTO Keyboard: voice input runs on the embedded Marmalade STT engine instead of the whisper models. The original payment functionality is preserved. See the README for details.</string>
 
     <!-- Prediction menu -->
     <string name="prediction_settings_title">Text Prediction</string>

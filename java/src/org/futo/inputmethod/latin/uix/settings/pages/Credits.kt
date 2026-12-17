@@ -247,6 +247,13 @@ fun CreditsScreen(navController: NavHostController = rememberNavController()) {
                 style = Typography.Body.RegularMl
             )
 
+            // Boyboard: the FUTO Source First license requires modified
+            // copies to carry a prominent modification notice; the README
+            // carries the long form, this the in-app one.
+            ParagraphText(
+                stringResource(R.string.boyboard_credits_modification_notice)
+            )
+
             CreditCategorySection(
                 icon = R.drawable.file_text,
                 title = stringResource(R.string.credits_menu_team_translators_title),
