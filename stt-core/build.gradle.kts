@@ -33,6 +33,13 @@ android {
     defaultConfig {
         minSdk = 28
 
+        // Consumer rules keep the JNI-reachable sherpa-onnx / ONNX Runtime
+        // API classes through R8 in release builds (see consumer-rules.pro).
+        // Upstream Marmalade ships the equivalent in its app module's
+        // proguard-rules.pro; as consumer rules they apply to any minifying
+        // consumer automatically.
+        consumerProguardFiles("consumer-rules.pro")
+
         // The ABIs Boyboard ships. x86 (32-bit) is omitted: upstream STT
         // doesn't build it either; emulators are x86_64.
         ndk {
