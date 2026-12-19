@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -28,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -99,23 +101,25 @@ import org.futo.inputmethod.latin.uix.AndroidTextInput
 import org.futo.inputmethod.latin.uix.BasicThemeProvider
 import org.futo.inputmethod.latin.uix.KeyHintsSetting
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
+import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.SHOW_EMOJI_SUGGESTIONS
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.getSettingBlocking
 import org.futo.inputmethod.latin.uix.setSettingBlocking
 import org.futo.inputmethod.latin.uix.settings.BottomSpacer
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRadioGroup
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardSettingSlider
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardSettingSliderSharedPrefsInt
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardToggleRow
 import org.futo.inputmethod.latin.uix.settings.DataStoreItem
-import org.futo.inputmethod.latin.uix.settings.DropDownPickerSettingItem
+import org.futo.inputmethod.latin.uix.settings.DropDownPicker
 import org.futo.inputmethod.latin.uix.settings.LocalSharedPrefsCache
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.PrimarySettingToggleDataStoreItem
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
 import org.futo.inputmethod.latin.uix.settings.SettingItem
-import org.futo.inputmethod.latin.uix.settings.SettingRadio
-import org.futo.inputmethod.latin.uix.settings.SettingSlider
-import org.futo.inputmethod.latin.uix.settings.SettingSliderSharedPrefsInt
-import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
 import org.futo.inputmethod.latin.uix.settings.SyncDataStoreToPreferencesFloat
 import org.futo.inputmethod.latin.uix.settings.SyncDataStoreToPreferencesInt
 import org.futo.inputmethod.latin.uix.settings.Tip
@@ -126,15 +130,31 @@ import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useSharedPrefsBool
 import org.futo.inputmethod.latin.uix.settings.useSharedPrefsInt
 import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
-import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
-import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
-import org.futo.inputmethod.latin.uix.settings.userSettingToggleSharedPrefs
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.v2keyboard.KeyboardSettings
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
+/**
+ * Keyboard and typing settings — the largest settings page, Boyboard-rendered
+ * (see docs/boyboard-settings-ui.md). Toggles, dropdowns, the style radio, and
+ * the two sub-setting sliders are rebuilt on the Boyboard row components so an
+ * upstream FUTO edit re-expresses mechanically instead of landing silently.
+ *
+ * Icon rule: the keyboard/typing pages carry icons, so every row on them does
+ * too — FUTO's own icons are kept where it has one (maximize, direction_arrows,
+ * arrow_up, more_horizontal, space, smile, delete, undo, eye, keyboard,
+ * boyboard_sound, and the "123"/"Aa"/"." text marks); the rows FUTO leaves bare
+ * use boyboard line art (boyboard_autofill, boyboard_vibrate). Text aligns at
+ * 60 dp throughout.
+ *
+ * Kept as-is on purpose: the resize preview screen, the long-press key layout
+ * editor, the number-row hero pill (PrimarySettingToggleDataStoreItem — a
+ * deliberate hero control, not a row), and the combined KeyboardAndTyping
+ * wrapper. The "show number row" row keeps FUTO's split behaviour: tapping the
+ * row opens the number-row submenu, tapping its switch toggles.
+ */
 val vibrationDurationSetting = SettingsKey(
     intPreferencesKey("vibration_duration"),
     -1
@@ -159,17 +179,22 @@ val ResizeMenuLite = UserSettingsMenu(
     title = R.string.size_settings_title,
     navPath = "resize", registerNavPath = false,
     settings = listOf(
-        userSettingNavigationItem(
-            title = R.string.size_settings_reset,
+        UserSetting(
+            name = R.string.size_settings_reset,
             subtitle = R.string.size_settings_reset_subtitle,
-            style = NavigationItemStyle.Misc,
-            icon = R.drawable.close,
-            navigate = { nav ->
-                KeyboardSettings.values.forEach {
-                    nav.context.setSettingBlocking(it.key, it.default)
-                }
-            }
-        )
+        ) {
+            val context = LocalContext.current
+            BoyboardRow(
+                title = stringResource(R.string.size_settings_reset),
+                subtitle = stringResource(R.string.size_settings_reset_subtitle),
+                icon = { BoyboardRowIcon(R.drawable.close) },
+                onClick = {
+                    KeyboardSettings.values.forEach {
+                        context.setSettingBlocking(it.key, it.default)
+                    }
+                },
+            )
+        }
     )
 )
 
@@ -539,11 +564,19 @@ val LongPressMenu = UserSettingsMenu(
     title = R.string.morekey_settings_keys,
     navPath = "longPress", registerNavPath = true,
     settings = listOf(
-        userSettingToggleDataStore(
-            title = R.string.morekey_settings_show_hints,
+        UserSetting(
+            name = R.string.morekey_settings_show_hints,
             subtitle = R.string.morekey_settings_show_hints_subtitle,
-            setting = KeyHintsSetting
-        ).copy(searchTags = R.string.morekey_settings_show_hints_tags),
+            searchTags = R.string.morekey_settings_show_hints_tags,
+        ) {
+            val value = useDataStore(KeyHintsSetting)
+            BoyboardToggleRow(
+                title = stringResource(R.string.morekey_settings_show_hints),
+                subtitle = stringResource(R.string.morekey_settings_show_hints_subtitle),
+                checked = value.value,
+                onChange = { value.setValue(it) },
+            )
+        },
 
         userSettingDecorationOnly {
             ScreenTitle(stringResource(R.string.morekey_settings_backspace_title))
@@ -560,10 +593,10 @@ val LongPressMenu = UserSettingsMenu(
                 default = oldSetting.value
             )
 
-            SettingToggleRaw(
+            BoyboardToggleRow(
                 title = stringResource(R.string.morekey_settings_backspace_hold_delete_words),
-                enabled = setting.value == Settings.BACKSPACE_MODE_WORDS,
-                setValue = { to ->
+                checked = setting.value == Settings.BACKSPACE_MODE_WORDS,
+                onChange = { to ->
                     setting.setValue(if(to) Settings.BACKSPACE_MODE_WORDS else Settings.BACKSPACE_MODE_CHARACTERS)
                 }
             )
@@ -581,12 +614,16 @@ val LongPressMenu = UserSettingsMenu(
                 Settings.BACKSPACE_MODE_WORDS to stringResource(R.string.morekey_settings_backspace_swipe_to_delete_words),
             )
 
-            DropDownPickerSettingItem(
-                label = stringResource(R.string.morekey_settings_backspace_swipe_to_delete),
-                options = deleteModes.keys.toList(),
-                selection = setting.value,
-                onSet = { setting.setValue(it) },
-                getDisplayName = { deleteModes[it] ?: "?" },
+            BoyboardRow(
+                title = stringResource(R.string.morekey_settings_backspace_swipe_to_delete),
+                subcontent = {
+                    DropDownPicker(
+                        options = deleteModes.keys.toList(),
+                        selection = setting.value,
+                        onSet = { setting.setValue(it) },
+                        getDisplayName = { deleteModes[it] ?: "?" },
+                    )
+                },
             )
         },
 
@@ -607,12 +644,16 @@ val LongPressMenu = UserSettingsMenu(
                 Settings.SPACEBAR_MODE_LANGUAGE to stringResource(R.string.morekey_settings_spacebar_swipe_shortcut_language),
             )
 
-            DropDownPickerSettingItem(
-                label = stringResource(R.string.morekey_settings_spacebar_swipe_shortcut),
-                options = modes.keys.toList(),
-                selection = setting.value,
-                onSet = { setting.setValue(it) },
-                getDisplayName = { modes[it] ?: "?" },
+            BoyboardRow(
+                title = stringResource(R.string.morekey_settings_spacebar_swipe_shortcut),
+                subcontent = {
+                    DropDownPicker(
+                        options = modes.keys.toList(),
+                        selection = setting.value,
+                        onSet = { setting.setValue(it) },
+                        getDisplayName = { modes[it] ?: "?" },
+                    )
+                },
             )
         },
 
@@ -627,12 +668,16 @@ val LongPressMenu = UserSettingsMenu(
                 Settings.SPACEBAR_MODE_LANGUAGE to stringResource(R.string.morekey_settings_spacebar_hold_shortcut_language),
             )
 
-            DropDownPickerSettingItem(
-                label = stringResource(R.string.morekey_settings_spacebar_hold_shortcut),
-                options = modes.keys.toList(),
-                selection = setting.value,
-                onSet = { setting.setValue(it) },
-                getDisplayName = { modes[it] ?: "?" },
+            BoyboardRow(
+                title = stringResource(R.string.morekey_settings_spacebar_hold_shortcut),
+                subcontent = {
+                    DropDownPicker(
+                        options = modes.keys.toList(),
+                        selection = setting.value,
+                        onSet = { setting.setValue(it) },
+                        getDisplayName = { modes[it] ?: "?" },
+                    )
+                },
             )
         },
 
@@ -651,7 +696,7 @@ val LongPressMenu = UserSettingsMenu(
             subtitle = R.string.morekey_settings_duration_subtitle,
         ) {
             val resources = LocalResources.current
-            SettingSliderSharedPrefsInt(
+            BoyboardSettingSliderSharedPrefsInt(
                 title = stringResource(R.string.morekey_settings_duration),
                 subtitle = stringResource(R.string.morekey_settings_duration_subtitle),
                 key = Settings.PREF_KEY_LONGPRESS_TIMEOUT,
@@ -675,19 +720,21 @@ private fun AutoSpacesSetting() {
         Settings.SPACES_MODE_LEGACY to stringResource(R.string.typing_settings_auto_space_mode_legacy2),
         Settings.SPACES_MODE_NONE to stringResource(R.string.typing_settings_auto_space_mode_none2),
     )
-    DropDownPickerSettingItem(
-        label = stringResource(R.string.typing_settings_auto_space_mode),
-        options = autoSpaceModes.keys.toList(),
-        selection = altSpacesMode.value,
-        onSet = {
-            altSpacesMode.setValue(it)
+    BoyboardRow(
+        title = stringResource(R.string.typing_settings_auto_space_mode),
+        icon = { BoyboardRowIcon(R.drawable.space) },
+        subcontent = {
+            DropDownPicker(
+                options = autoSpaceModes.keys.toList(),
+                selection = altSpacesMode.value,
+                onSet = {
+                    altSpacesMode.setValue(it)
+                },
+                getDisplayName = {
+                    autoSpaceModes[it] ?: "?"
+                },
+            )
         },
-        getDisplayName = {
-            autoSpaceModes[it] ?: "?"
-        },
-        icon = {
-            Icon(painterResource(R.drawable.space), contentDescription = null)
-        }
     )
 }
 
@@ -702,13 +749,19 @@ val NumberRowSettingMenu = UserSettingsMenu(
             )
         },
 
-        userSettingToggleSharedPrefs(
-            R.string.keyboard_settings_number_row_dont_use_script_digits,
-            default = {false},
-            key = Settings.PREF_USE_WESTERN_NUMERALS,
-        ).copy(visibilityCheck = {
-            useSharedPrefsBool(Settings.PREF_ENABLE_NUMBER_ROW, false).value
-        }),
+        UserSetting(
+            name = R.string.keyboard_settings_number_row_dont_use_script_digits,
+            visibilityCheck = {
+                useSharedPrefsBool(Settings.PREF_ENABLE_NUMBER_ROW, false).value
+            },
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_USE_WESTERN_NUMERALS, false)
+            BoyboardToggleRow(
+                title = stringResource(R.string.keyboard_settings_number_row_dont_use_script_digits),
+                checked = value.value,
+                onChange = { value.setValue(it) },
+            )
+        },
 
         UserSetting(name = R.string.keyboard_settings_number_row_style, visibilityCheck = {
             useSharedPrefsBool(Settings.PREF_ENABLE_NUMBER_ROW, false).value
@@ -742,7 +795,7 @@ val NumberRowSettingMenu = UserSettingsMenu(
                 )
             )
 
-            SettingRadio(
+            BoyboardRadioGroup(
                 title = stringResource(R.string.keyboard_settings_number_row_style),
                 options = listOf(
                     Settings.NUMBER_ROW_MODE_DEFAULT,
@@ -794,61 +847,117 @@ val KeyboardSettingsMenu = UserSettingsMenu(
     title = R.string.keyboard_settings_title,
     navPath = "keyboard", registerNavPath = true,
     settings = listOf(
-        userSettingNavigationItem(
-            title = R.string.size_settings_title,
+        UserSetting(
+            name = R.string.size_settings_title,
             subtitle = R.string.size_settings_subtitle2,
-            style = NavigationItemStyle.Misc,
-            navigateTo = "resize",
-            icon = R.drawable.maximize
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.keyboard_settings_show_number_row,
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.size_settings_title),
+                subtitle = stringResource(R.string.size_settings_subtitle2),
+                icon = { BoyboardRowIcon(R.drawable.maximize) },
+                onClick = { navController?.navigate("resize") },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
+        UserSetting(
+            name = R.string.keyboard_settings_show_number_row,
             subtitle = R.string.keyboard_settings_show_number_row_subtitle,
-            key = Settings.PREF_ENABLE_NUMBER_ROW,
-            default = {false},
-            icon = { Text("123", style = Typography.Body.MediumMl, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
-                modifier = Modifier.clearAndSetSemantics{}) },
-            submenu = NumberRowSettingMenu.navPath
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.keyboard_settings_show_arrow_row,
+        ) {
+            val navController = LocalNavController.current
+            val enabled = useSharedPrefsBool(Settings.PREF_ENABLE_NUMBER_ROW, false)
+            BoyboardRow(
+                title = stringResource(R.string.keyboard_settings_show_number_row),
+                subtitle = stringResource(R.string.keyboard_settings_show_number_row_subtitle),
+                icon = { Text("123", style = Typography.Body.MediumMl, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+                    modifier = Modifier.clearAndSetSemantics{}) },
+                onClick = { navController?.navigate(NumberRowSettingMenu.navPath) },
+            ) {
+                Switch(
+                    checked = enabled.value,
+                    onCheckedChange = { enabled.setValue(it) },
+                )
+            }
+        },
+        UserSetting(
+            name = R.string.keyboard_settings_show_arrow_row,
             subtitle = R.string.keyboard_settings_show_arrow_row_subtitle,
-            key = Settings.PREF_ENABLE_ARROW_ROW,
-            default = {false},
-            icon = {
-                Icon(painterResource(id = R.drawable.direction_arrows), contentDescription = null)
-            }
-        ),
-        userSettingNavigationItem(
-            title = R.string.morekey_settings_title,
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_ENABLE_ARROW_ROW, false)
+            BoyboardToggleRow(
+                title = stringResource(R.string.keyboard_settings_show_arrow_row),
+                subtitle = stringResource(R.string.keyboard_settings_show_arrow_row_subtitle),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.direction_arrows) },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.morekey_settings_title,
             subtitle = R.string.morekey_settings_subtitle,
-            style = NavigationItemStyle.Misc,
-            navigateTo = "longPress",
-            icon = R.drawable.arrow_up
-        ),
-        userSettingToggleDataStore(
-            title = R.string.keyboard_settings_show_suggestion_row,
-            subtitle = R.string.keyboard_settings_show_suggestion_row_subtitle,
-            setting = ActionBarDisplayedSetting,
-            icon = {
-                Icon(painterResource(id = R.drawable.more_horizontal), contentDescription = null)
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.morekey_settings_title),
+                subtitle = stringResource(R.string.morekey_settings_subtitle),
+                icon = { BoyboardRowIcon(R.drawable.arrow_up) },
+                onClick = { navController?.navigate("longPress") },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
             }
-        ),
-        userSettingToggleDataStore(
-            title = R.string.keyboard_settings_inline_autofill,
+        },
+        UserSetting(
+            name = R.string.keyboard_settings_show_suggestion_row,
+            subtitle = R.string.keyboard_settings_show_suggestion_row_subtitle,
+        ) {
+            val value = useDataStore(ActionBarDisplayedSetting)
+            BoyboardToggleRow(
+                title = stringResource(R.string.keyboard_settings_show_suggestion_row),
+                subtitle = stringResource(R.string.keyboard_settings_show_suggestion_row_subtitle),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.more_horizontal) },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.keyboard_settings_inline_autofill,
             subtitle = R.string.keyboard_settings_inline_autofill_subtitle,
-            setting = InlineAutofillSetting
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.keyboard_settings_period_key,
+        ) {
+            val value = useDataStore(InlineAutofillSetting)
+            BoyboardToggleRow(
+                title = stringResource(R.string.keyboard_settings_inline_autofill),
+                subtitle = stringResource(R.string.keyboard_settings_inline_autofill_subtitle),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.boyboard_autofill) },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.keyboard_settings_period_key,
             subtitle = R.string.keyboard_settings_period_key_subtitle2,
-            key = Settings.PREF_ENABLE_ALT_PERIOD_KEY,
-            default = {false},
-        ),
-        userSettingToggleDataStore(
-            title = R.string.keyboard_settings_hide_when_hardware_keyboard_is_connected,
-            setting = HideKeyboardWhenHardKeyboardConnected
-        )
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_ENABLE_ALT_PERIOD_KEY, false)
+            BoyboardToggleRow(
+                title = stringResource(R.string.keyboard_settings_period_key),
+                subtitle = stringResource(R.string.keyboard_settings_period_key_subtitle2),
+                checked = value.value,
+                icon = { Text(".", style = Typography.Body.MediumMl, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+                    modifier = Modifier.clearAndSetSemantics{}) },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.keyboard_settings_hide_when_hardware_keyboard_is_connected,
+        ) {
+            val value = useDataStore(HideKeyboardWhenHardKeyboardConnected)
+            BoyboardToggleRow(
+                title = stringResource(R.string.keyboard_settings_hide_when_hardware_keyboard_is_connected),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.keyboard) },
+                onChange = { value.setValue(it) },
+            )
+        },
     )
 )
 
@@ -862,53 +971,93 @@ val TypingSettingsMenu = UserSettingsMenu(
                 AutoSpacesSetting()
             }
         ),
-        userSettingToggleDataStore(
-            title = R.string.typing_settings_suggest_emojis,
+        UserSetting(
+            name = R.string.typing_settings_suggest_emojis,
             subtitle = R.string.typing_settings_suggest_emojis_subtitle,
-            setting = SHOW_EMOJI_SUGGESTIONS,
-            icon = {
-                Icon(painterResource(id = R.drawable.smile), contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
-            }
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.auto_cap,
+        ) {
+            val value = useDataStore(SHOW_EMOJI_SUGGESTIONS)
+            BoyboardToggleRow(
+                title = stringResource(R.string.typing_settings_suggest_emojis),
+                subtitle = stringResource(R.string.typing_settings_suggest_emojis_subtitle),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.smile) },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.auto_cap,
             subtitle = R.string.auto_cap_summary,
-            key = Settings.PREF_AUTO_CAP,
-            default = {true},
-            icon = {
-                Text("Aa", style = Typography.Body.MediumMl, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
-            }
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.use_double_space_period,
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_AUTO_CAP, true)
+            BoyboardToggleRow(
+                title = stringResource(R.string.auto_cap),
+                subtitle = stringResource(R.string.auto_cap_summary),
+                checked = value.value,
+                icon = {
+                    Text("Aa", style = Typography.Body.MediumMl, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
+                },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.use_double_space_period,
             subtitle = R.string.use_double_space_period_summary,
-            key = Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD,
-            default = {true},
-            icon = {
-                Text(".", style = Typography.Body.MediumMl, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
-            }
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.typing_settings_delete_pasted_text_on_backspace,
-            key = Settings.PREF_BACKSPACE_DELETE_INSERTED_TEXT,
-            default = {true}
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.typing_settings_revert_correction_on_backspace,
-            key = Settings.PREF_BACKSPACE_UNDO_AUTOCORRECT,
-            default = {true}
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.popup_on_keypress,
-            key = Settings.PREF_POPUP_ON,
-            default = {booleanResource(R.bool.config_default_key_preview_popup)}
-        ),
-        userSettingToggleSharedPrefs(
-            title = R.string.vibrate_on_keypress,
-            key = Settings.PREF_VIBRATE_ON,
-            default = {booleanResource(R.bool.config_default_vibration_enabled)}
-        ),
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true)
+            BoyboardToggleRow(
+                title = stringResource(R.string.use_double_space_period),
+                subtitle = stringResource(R.string.use_double_space_period_summary),
+                checked = value.value,
+                icon = {
+                    Text(".", style = Typography.Body.MediumMl, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
+                },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.typing_settings_delete_pasted_text_on_backspace,
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_BACKSPACE_DELETE_INSERTED_TEXT, true)
+            BoyboardToggleRow(
+                title = stringResource(R.string.typing_settings_delete_pasted_text_on_backspace),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.delete) },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.typing_settings_revert_correction_on_backspace,
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_BACKSPACE_UNDO_AUTOCORRECT, true)
+            BoyboardToggleRow(
+                title = stringResource(R.string.typing_settings_revert_correction_on_backspace),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.undo) },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.popup_on_keypress,
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_POPUP_ON, booleanResource(R.bool.config_default_key_preview_popup))
+            BoyboardToggleRow(
+                title = stringResource(R.string.popup_on_keypress),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.eye) },
+                onChange = { value.setValue(it) },
+            )
+        },
+        UserSetting(
+            name = R.string.vibrate_on_keypress,
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_VIBRATE_ON, booleanResource(R.bool.config_default_vibration_enabled))
+            BoyboardToggleRow(
+                title = stringResource(R.string.vibrate_on_keypress),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.boyboard_vibrate) },
+                onChange = { value.setValue(it) },
+            )
+        },
         UserSetting(
             name = R.string.typing_settings_vibration_strength,
             visibilityCheck = {
@@ -918,11 +1067,10 @@ val TypingSettingsMenu = UserSettingsMenu(
                 )
             },
             component = {
-                val context = LocalContext.current
                 val resources = LocalResources.current
                 SyncDataStoreToPreferencesInt(vibrationDurationSetting, PREF_VIBRATION_DURATION_SETTINGS)
 
-                SettingSlider(
+                BoyboardSettingSlider(
                     title = stringResource(R.string.typing_settings_vibration_strength),
                     setting = vibrationDurationSetting,
                     range = -1.0f .. 100.0f,
@@ -938,11 +1086,17 @@ val TypingSettingsMenu = UserSettingsMenu(
                 )
             }
         ),
-        userSettingToggleSharedPrefs(
-            title = R.string.sound_on_keypress,
-            key = Settings.PREF_SOUND_ON,
-            default = {booleanResource(R.bool.config_default_sound_enabled)}
-        ),
+        UserSetting(
+            name = R.string.sound_on_keypress,
+        ) {
+            val value = useSharedPrefsBool(Settings.PREF_SOUND_ON, booleanResource(R.bool.config_default_sound_enabled))
+            BoyboardToggleRow(
+                title = stringResource(R.string.sound_on_keypress),
+                checked = value.value,
+                icon = { BoyboardRowIcon(R.drawable.boyboard_sound) },
+                onChange = { value.setValue(it) },
+            )
+        },
         UserSetting(
             name = R.string.typing_settings_keypress_sound_volume,
             visibilityCheck = {
@@ -992,7 +1146,7 @@ val TypingSettingsMenu = UserSettingsMenu(
 
                 Tip(stringResource(R.string.typing_settings_keypress_sound_volume_vendor_warning))
 
-                SettingSlider(
+                BoyboardSettingSlider(
                     title = stringResource(R.string.typing_settings_keypress_sound_volume),
                     setting = keySoundVolumeSetting,
                     range = 0.0f .. 1.0f,

@@ -5,8 +5,8 @@
 accepted by the maintainer ("this looks good"); the main voice page (`pages/VoiceInput.kt`) is
 repointed with icons kept on every row. The maintainer then exempted the main settings page
 ("the main settings page is fine how it is") and asked for **all sub-pages** to be converted.
-Two waves are done (voice pages + PredictiveText; then Swipe / WordBlacklist / Help / Misc /
-Search / Actions / Credits / AddLanguage); remaining: `Typing.kt` (the big one), `Languages.kt`,
+Three waves are done (voice pages + PredictiveText; then Swipe / WordBlacklist / Help / Misc /
+Search / Actions / Credits / AddLanguage; then `Typing.kt` — the big one); remaining: `Languages.kt`,
 `pdict/`, `modelmanager/`, `DevSettings.kt`, themes — see "Rollout".
 
 **Audience:** the agent (or agents) maintaining this fork. The human maintainer deliberately does not
@@ -90,11 +90,13 @@ compaction must not strip icons.
 
 ## What this means for merges — runbook for the agent doing the update
 
-boyboard is currently **0 behind / 29 ahead** of `origin/master` (merge-base `0e47cdaf7`, 2026-12-13;
+boyboard is currently **0 behind / 31 ahead** of `origin/master` (merge-base `0e47cdaf7`, 2026-12-13;
 re-check at merge time). FUTO files boyboard has already diverged on: `SettingsActivity.kt`,
-`SettingsNavigator.kt`, `pages/VoiceInput.kt` (~110 lines), `pages/PredictiveText.kt`,
-`uix/actions/VoiceInputAction.kt`, `pages/Languages.kt`, `pages/Credits.kt`,
-`credits/ThirdPartyList.kt`. `Components.kt` is **not** among them — and must stay that way.
+`SettingsNavigator.kt`, `uix/actions/VoiceInputAction.kt`, `credits/ThirdPartyList.kt`, and the
+converted pages `pages/VoiceInput.kt`, `pages/PredictiveText.kt`, `pages/Swipe.kt`,
+`pages/WordBlacklist.kt`, `pages/Help.kt`, `pages/Misc.kt`, `pages/Search.kt`, `pages/Actions.kt`,
+`pages/Credits.kt`, `pages/AddLanguage.kt`, `pages/Typing.kt`. (`pages/Languages.kt` was already
+diverged before the sweep.) `Components.kt` is **not** among them — and must stay that way.
 
 When merging `origin/master`:
 
@@ -159,9 +161,21 @@ When merging `origin/master`:
    category icons), `Credits.kt` (contribution rows + project-info URL row; the custom category
    cards stay), `AddLanguage.kt` (language list rows; layout-preview screen stays). `KASROZMenu`
    and the action/theme editors stay FUTO-rendered (demo/editor screens, not row lists).
-7. Pending: `Typing.kt` (the big one: hosts the keyboard / typing / number-row / long-press / resize
-   menus — five sliders, two radio groups, `PrimarySettingToggle` pills to judge per page),
-   `Languages.kt`, the `pdict/` and `modelmanager/` lists, `DevSettings.kt`, themes screens.
+7. **Done (2026-12-19):** `pages/Typing.kt` converted — the big one (hosts the keyboard / typing /
+   number-row / long-press / resize menus). Every `userSetting*` shell is kept (search index +
+   visibility) and only the row composable swapped: toggles → `BoyboardToggleRow` (shared-prefs and
+   data-store bindings), the dropdown rows → `BoyboardRow` + FUTO `DropDownPicker`, the number-row
+   style radio → `BoyboardRadioGroup`, the sliders → `BoyboardSettingSlider` /
+   `BoyboardSettingSliderSharedPrefsInt` (section-style faithful ports — all their audio / ringer /
+   sync machinery kept verbatim). Design decisions recorded here: (a) the `PrimarySettingToggle`
+   **pill stays** — it is a hero control, not a row, a deliberate exception; (b) the number-row
+   **split behaviour is reproduced** — tapping the row opens the number-row submenu, tapping the
+   trailing `Switch` toggles the setting (the number row is only reachable via that submenu, so the
+   affordance must stay; no divider); (c) nav rows keep the trailing `ArrowForward`. Icons follow the
+   all-icons rule: two new drawables (`boyboard_vibrate`, `boyboard_autofill`) plus reused FUTO ones
+   (`maximize`, `direction_arrows`, `arrow_up`, `more_horizontal`, `keyboard`, `smile`, `delete`,
+   `undo`, `eye`); FUTO's existing text-mark icons (`123`, `Aa`, `.`) are kept as-is. Pending after
+   this: `Languages.kt`, the `pdict/` and `modelmanager/` lists, `DevSettings.kt`, themes screens.
    `Home.kt` is **exempt** (maintainer: the main page is fine). Custom editor/preview screens
    (resize preview, long-press layout editor, theme editor, …) are not row lists — evaluate case by
    case; they likely stay FUTO-rendered unless the maintainer wants them touched.

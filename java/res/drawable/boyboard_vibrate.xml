@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Boyboard: phone with vibration waves — vibration on the Typing settings
+     page. Line art in FUTO's style: 24 dp, 1.6 stroke, white (tinted at draw
+     time by BoyboardRowIcon). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- phone body -->
+    <path
+        android:pathData="M9.75,4.5h4.5a2.25,2.25 0 0 1 2.25,2.25v10.5a2.25,2.25 0 0 1 -2.25,2.25h-4.5a2.25,2.25 0 0 1 -2.25,-2.25v-10.5a2.25,2.25 0 0 1 2.25,-2.25z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round" />
+    <!-- vibration waves, inner pair -->
+    <path
+        android:pathData="M6.25,10C5.75,11 5.75,13 6.25,14"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M17.75,10C18.25,11 18.25,13 17.75,14"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <!-- vibration waves, outer pair -->
+    <path
+        android:pathData="M4,8.75C2.9,10.6 2.9,13.4 4,15.25"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M20,8.75C21.1,10.6 21.1,13.4 20,15.25"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+</vector>
