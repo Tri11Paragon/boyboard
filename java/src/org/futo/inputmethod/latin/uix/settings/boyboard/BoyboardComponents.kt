@@ -1,5 +1,6 @@
 package org.futo.inputmethod.latin.uix.settings.boyboard
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -24,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
@@ -133,7 +137,9 @@ fun BoyboardRow(
  * `SettingToggleRaw` behavior), and the row carries a single switch semantic
  * node so accessibility and the settings search see one control, not a row
  * plus a switch. [enabled] greys the row and blocks changes (e.g. an
- * English-only rule while cleanup language is not English).
+ * English-only rule while cleanup language is not English). [icon] is the
+ * optional leading icon — keep it on pages where sibling rows carry icons so
+ * the text column stays aligned (typically a [BoyboardRowIcon]).
  */
 @Composable
 fun BoyboardToggleRow(
@@ -141,11 +147,13 @@ fun BoyboardToggleRow(
     checked: Boolean,
     subtitle: String? = null,
     enabled: Boolean = true,
+    icon: (@Composable () -> Unit)? = null,
     onChange: (Boolean) -> Unit,
 ) {
     BoyboardRow(
         title = title,
         subtitle = subtitle,
+        icon = icon,
         disabled = !enabled,
         onClick = { onChange(!checked) },
         modifier = Modifier.clearAndSetSemantics {
@@ -216,4 +224,20 @@ fun BoyboardSliderRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/**
+ * A row icon, tinted the way FUTO tints `NavigationItem` icons (content
+ * color at 75% alpha) and marked decorative: the row's title carries the
+ * meaning for accessibility and search, so the icon gets no content
+ * description. Pass it through [BoyboardRow.icon] / [BoyboardToggleRow.icon]
+ * so every icon on a repointed page shares one tint.
+ */
+@Composable
+fun BoyboardRowIcon(@DrawableRes icon: Int) {
+    Icon(
+        painter = painterResource(icon),
+        contentDescription = null,
+        tint = LocalContentColor.current.copy(alpha = 0.75f),
+    )
 }

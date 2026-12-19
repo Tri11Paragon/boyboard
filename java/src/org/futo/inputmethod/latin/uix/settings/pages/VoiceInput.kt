@@ -1,6 +1,9 @@
 package org.futo.inputmethod.latin.uix.settings.pages
 
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -12,15 +15,30 @@ import org.futo.inputmethod.latin.uix.ANIMATE_BUBBLE
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
-import org.futo.inputmethod.latin.uix.settings.DropDownPickerSettingItem
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
+import org.futo.inputmethod.latin.uix.LocalNavController
+import org.futo.inputmethod.latin.uix.settings.DropDownPicker
 import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardToggleRow
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
-import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
-import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
+
+/**
+ * Boyboard: this page renders through the fork's own row components
+ * (uix/settings/boyboard/BoyboardComponents.kt — BoyboardRow /
+ * BoyboardToggleRow), not FUTO's SettingItem family. Every row keeps an icon
+ * — the engine's mic_fill and the cleanup icon_spellcheck are FUTO drawables;
+ * boyboard_swap / boyboard_sound / boyboard_sparkle / boyboard_stop are the
+ * fork's — so the text column starts at one consistent x on the page (16 +
+ * 32 + 12 dp, against FUTO's 80 dp gutter). Nav rows keep FUTO's trailing
+ * ArrowForward, and the backend picker reuses FUTO's DropDownPicker control
+ * as-is (Components.kt is never forked; only the row shell is Boyboard's).
+ * On an upstream merge, re-express page diffs here — see
+ * docs/boyboard-settings-ui.md, merge runbook.
+ */
 
 private val visibilityCheckNotSystemVoiceInput = @Composable {
     useDataStoreValue(USE_SYSTEM_VOICE_INPUT) == false
@@ -105,19 +123,25 @@ val VoiceInputMenu = UserSettingsMenu(
                 options.find { it.packageName == externalPkg.value }
             }
 
-
-            DropDownPickerSettingItem(
-                stringResource(R.string.voice_input_settings_backend_system),
-                options,
-                currOption,
-                {
-                    useExternal.setValue(!it.builtin)
-                    externalPkg.setValue(it.packageName ?: "")
+            BoyboardRow(
+                title = stringResource(R.string.voice_input_settings_backend_system),
+                icon = { BoyboardRowIcon(R.drawable.boyboard_swap) },
+                subcontent = {
+                    // FUTO's picker control is reused as-is; only the row
+                    // shell around it is Boyboard's.
+                    DropDownPicker(
+                        options,
+                        currOption,
+                        {
+                            useExternal.setValue(!it.builtin)
+                            externalPkg.setValue(it.packageName ?: "")
+                        },
+                        {
+                            if(it.builtin) res.getString(R.string.voice_input_settings_backend_system_internal)
+                            else it.name
+                        }
+                    )
                 },
-                {
-                    if(it.builtin) res.getString(R.string.voice_input_settings_backend_system_internal)
-                    else it.name
-                }
             )
 
             if(useExternal.value && externalPkg.value.isNotEmpty()) {
@@ -135,17 +159,35 @@ val VoiceInputMenu = UserSettingsMenu(
         },
 
         //if(!systemVoiceInput.value) {
-        userSettingToggleDataStore(
-            title = R.string.voice_input_settings_indication_sounds,
+        UserSetting(
+            name = R.string.voice_input_settings_indication_sounds,
             subtitle = R.string.voice_input_settings_indication_sounds_subtitle,
-            setting = ENABLE_SOUND
-        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+            visibilityCheck = visibilityCheckNotSystemVoiceInput,
+        ) {
+            val sound = useDataStore(ENABLE_SOUND)
+            BoyboardToggleRow(
+                title = stringResource(R.string.voice_input_settings_indication_sounds),
+                subtitle = stringResource(R.string.voice_input_settings_indication_sounds_subtitle),
+                checked = sound.value,
+                icon = { BoyboardRowIcon(R.drawable.boyboard_sound) },
+                onChange = { sound.setValue(it) },
+            )
+        },
 
-        userSettingToggleDataStore(
-            title = R.string.voice_input_settings_animate_bubble,
+        UserSetting(
+            name = R.string.voice_input_settings_animate_bubble,
             subtitle = R.string.voice_input_settings_animate_bubble_subtitle,
-            setting = ANIMATE_BUBBLE
-        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+            visibilityCheck = visibilityCheckNotSystemVoiceInput,
+        ) {
+            val animate = useDataStore(ANIMATE_BUBBLE)
+            BoyboardToggleRow(
+                title = stringResource(R.string.voice_input_settings_animate_bubble),
+                subtitle = stringResource(R.string.voice_input_settings_animate_bubble_subtitle),
+                checked = animate.value,
+                icon = { BoyboardRowIcon(R.drawable.boyboard_sparkle) },
+                onChange = { animate.setValue(it) },
+            )
+        },
 
         // Boyboard: the embedded Marmalade engine's settings, in FUTO's own
         // sub-page shape — the same pattern this page used for its whisper-era
@@ -159,31 +201,57 @@ val VoiceInputMenu = UserSettingsMenu(
         // decoder/recorder, which SttRecognizer no longer uses, verified dead
         // before removal. The two toggles above are still live (indication
         // sounds: VoiceInputActionWindow; animations: RecognizerView's bubble).
-        userSettingNavigationItem(
-            title = R.string.voice_input_settings_engine_title,
+        UserSetting(
+            name = R.string.voice_input_settings_engine_title,
             subtitle = R.string.voice_input_settings_engine_desc,
-            style = NavigationItemStyle.Misc,
-            navigateTo = BoyboardSpeechEngineMenu.navPath,
-            icon = R.drawable.mic_fill
-        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+            visibilityCheck = visibilityCheckNotSystemVoiceInput,
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.voice_input_settings_engine_title),
+                subtitle = stringResource(R.string.voice_input_settings_engine_desc),
+                icon = { BoyboardRowIcon(R.drawable.mic_fill) },
+                onClick = { navController?.navigate(BoyboardSpeechEngineMenu.navPath) },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
 
         // Boyboard: Marmalade's end-of-speech modes for the voice keyboard
         // (Tap to stop / Smart Turn / pause / end word) plus the pause length.
-        userSettingNavigationItem(
-            title = R.string.voice_input_settings_end_title,
+        UserSetting(
+            name = R.string.voice_input_settings_end_title,
             subtitle = R.string.voice_input_settings_end_desc,
-            style = NavigationItemStyle.Misc,
-            navigateTo = BoyboardEndOfSpeechMenu.navPath,
-        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+            visibilityCheck = visibilityCheckNotSystemVoiceInput,
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.voice_input_settings_end_title),
+                subtitle = stringResource(R.string.voice_input_settings_end_desc),
+                icon = { BoyboardRowIcon(R.drawable.boyboard_stop) },
+                onClick = { navController?.navigate(BoyboardEndOfSpeechMenu.navPath) },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
 
         // Boyboard: Marmalade's :textproc cleanup switches (fillers, voice
         // commands, punctuation words, digits, capitalization).
-        userSettingNavigationItem(
-            title = R.string.voice_input_settings_cleanup_title,
+        UserSetting(
+            name = R.string.voice_input_settings_cleanup_title,
             subtitle = R.string.voice_input_settings_cleanup_desc,
-            style = NavigationItemStyle.Misc,
-            navigateTo = BoyboardCleanupMenu.navPath,
-        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+            visibilityCheck = visibilityCheckNotSystemVoiceInput,
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.voice_input_settings_cleanup_title),
+                subtitle = stringResource(R.string.voice_input_settings_cleanup_desc),
+                icon = { BoyboardRowIcon(R.drawable.icon_spellcheck) },
+                onClick = { navController?.navigate(BoyboardCleanupMenu.navPath) },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
         //}
     )
 )

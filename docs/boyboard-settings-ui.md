@@ -1,8 +1,10 @@
 # Boyboard settings UI — owned component layer (soft fork)
 
-**Status:** Decision (2026-12-19), implemented for the pilot: shared component layer
-(`uix/settings/boyboard/BoyboardComponents.kt`) + voice-input pages repointed. Expansion to the other
-settings pages is pending the maintainer's feel test.
+**Status:** Decision (2026-12-19), implemented: shared component layer
+(`uix/settings/boyboard/BoyboardComponents.kt`); the pilot (voice-input sub-pages) is repointed and
+accepted by the maintainer ("this looks good"); the main voice page (`pages/VoiceInput.kt`) is
+repointed with icons kept on every row. Remaining pages are pending the next feel test — see
+"Icon handling".
 
 **Audience:** the agent (or agents) maintaining this fork. The human maintainer deliberately does not
 read or write this Android UI code; every change here is agent work, and this document is the contract
@@ -50,6 +52,35 @@ files are not forked.**
    only row-level presentation is replaced. Forking the nav shell is a bigger job and is not needed to
    fix the wasted space.
 
+## Icon handling (added during expansion, 2026-12-19)
+
+Maintainer constraint: **keep icons where possible; just reduce the spacing around them** —
+compaction must not strip icons.
+
+- **Alignment rule.** FUTO keeps every row's text at the same x by always rendering the 48 dp icon
+  column. Boyboard does the same more cheaply: on a page where any row carries an icon, **every row
+  on that page carries one** — text starts at 16 + 32 + 12 = 60 dp everywhere (vs FUTO's 80 dp),
+  with no ragged indent and no dead space. Pages with no icons at all (the voice sub-pages) keep
+  icon-less rows at 16 dp.
+- **Icon slot + tint.** `BoyboardRow`'s optional icon renders in a 32 dp column followed by a 12 dp
+  spacer. `BoyboardRowIcon(res)` is the standard way to pass one: it tints at content color 75%
+  alpha (FUTO's `NavigationItem` Misc convention) and sets no content description — the row title
+  carries the meaning for accessibility and search.
+- **Nav rows** keep FUTO's trailing `ArrowForward` (the `NavigationItemStyle.Misc` look) as trailing
+  content, and navigate via `LocalNavController.current.navigate(navPath)` — the same mechanism
+  `userSettingNavigationItem` used.
+- **Icon sources, in preference order:** (1) FUTO drawables that fit (`mic_fill` — speech engine;
+  `icon_spellcheck` — text cleanup); (2) hand-drawn boyboard-owned line-art vectors matching FUTO's
+  style (24 dp, ~1.6 stroke, white, round caps/joins, tinted at draw time): `boyboard_swap`
+  (backend picker), `boyboard_sound` (indication sounds), `boyboard_sparkle` (bubble animation),
+  `boyboard_stop` (end of speech); (3) core Material icons only — the app depends on
+  `material-icons-core`, not `-extended`; adding the extended dependency was rejected (APK bloat +
+  a new build-file divergence). New drawables get the `boyboard_` prefix so ownership is visible
+  in git.
+- **FUTO controls stay FUTO's.** The backend row reuses FUTO's `DropDownPicker` composable inside
+  the Boyboard row shell; switches and sliders are plain Material controls rendered by the Boyboard
+  layer. Only row shells are Boyboard's; FUTO component files are never forked.
+
 ## What this means for merges — runbook for the agent doing the update
 
 boyboard is currently **0 behind / 25 ahead** of `origin/master` (merge-base `0e47cdaf7`, 2026-12-13).
@@ -91,8 +122,15 @@ When merging `origin/master`:
    `BoyboardSliderRow` in `uix/settings/boyboard/BoyboardComponents.kt`.
 2. **Done (2026-12-19):** pilot — `BoyboardSpeechSettings.kt` and `BoyboardSttEngines.kt` repointed;
    the private per-page duplicates (`BoyboardSettingRow`, `BoyboardSwitchRow`, `BoyboardPauseSlider`,
-   `BoyboardLingerSlider`) are gone. Awaiting the maintainer's feel test on the installed build.
-3. Pending: expand to FUTO's pages (starting with `VoiceInput.kt`, whose icon-less nav rows carry the
-   same 80 dp gutter) as desired.
-4. This document plus the runbook is the maintenance contract. Update it whenever the design or the
+   `BoyboardLingerSlider`) are gone. Maintainer feel test: **accepted** ("this looks good"), with the
+   constraint that icons be kept where possible.
+3. **Done (2026-12-19):** expansion step 1 — `pages/VoiceInput.kt` repointed: the backend dropdown
+   row (FUTO's `DropDownPicker` control inside a Boyboard shell), the two toggles
+   (`BoyboardToggleRow` + `useDataStore` binding), and the three nav rows (`BoyboardRow` +
+   `LocalNavController` navigation + trailing arrow). Every row carries an icon (see "Icon
+   handling"); four new `boyboard_*.xml` drawables join the two reused FUTO ones.
+4. Pending: further pages (`Home.kt`, `Typing.kt`, `Languages.kt`, …) as the maintainer wishes.
+   Note for `Home.kt`: its `NavigationItemStyle.Home*` rows draw icons inside colored containers
+   (primary/secondary/tertiary container) — reproducing that treatment is the next design question.
+5. This document plus the runbook is the maintenance contract. Update it whenever the design or the
    merge process changes.

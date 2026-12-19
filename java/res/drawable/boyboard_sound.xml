@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Speaker body: rectangular driver plus flared cone, outlined (line art,
+         matching FUTO's icon style; tinted at draw time like the rest). -->
+    <path
+        android:pathData="M4,9.5 L7.25,9.5 L11.75,5.5 L11.75,18.5 L7.25,14.5 L4,14.5 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Small sound wave. -->
+    <path
+        android:pathData="M15,9.25 C16.3,10.6 16.3,13.4 15,14.75"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <!-- Larger sound wave. -->
+    <path
+        android:pathData="M17.75,6.75 C19.9,9.3 19.9,14.7 17.75,17.25"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+</vector>
