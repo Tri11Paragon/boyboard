@@ -1,6 +1,9 @@
 package org.futo.inputmethod.latin.uix.settings.pages
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -8,6 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.actions.ActionCategory
 import org.futo.inputmethod.latin.uix.actions.ActionsEditor
 import org.futo.inputmethod.latin.uix.actions.ActionsSettings
@@ -19,15 +23,25 @@ import org.futo.inputmethod.latin.uix.actions.toActionEditorItems
 import org.futo.inputmethod.latin.uix.actions.toActionMap
 import org.futo.inputmethod.latin.uix.actions.updateSettingsWithNewActions
 import org.futo.inputmethod.latin.uix.getSetting
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
-import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardToggleRow
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
-import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
 import org.futo.inputmethod.latin.uix.urlEncode
+
+/**
+ * Keyboard actions — rendered through the Boyboard row components (see
+ * docs/boyboard-settings-ui.md). The two quick-option toggles keep FUTO's
+ * action-map bookkeeping verbatim; FUTO's `SettingToggleRaw(enabled, ...)`
+ * maps to `BoyboardToggleRow(checked = enabled, enabled = !disabled)`. The
+ * per-action editor rows keep their category icons (plain tinted, no
+ * colored circles) plus the standard arrow. The action editor screen itself
+ * stays FUTO's.
+ */
 
 val ActionsScreen = UserSettingsMenu(
     title = R.string.action_settings_title,
@@ -47,8 +61,9 @@ val ActionsScreen = UserSettingsMenu(
 
             val currActionKey = actionMap[ActionCategory.ActionKey]?.firstOrNull()
 
-            SettingToggleRaw(
+            BoyboardToggleRow(
                 title = stringResource(R.string.action_settings_quick_option_enable_action_key),
+                checked = currActionKey != null,
                 subtitle = when(currActionKey) {
                     null -> stringResource(R.string.action_settings_quick_option_enable_action_key_subtitle_no_assignment)
                     else -> stringResource(
@@ -56,8 +71,7 @@ val ActionsScreen = UserSettingsMenu(
                         stringResource(currActionKey.name)
                     )
                 },
-                enabled = currActionKey != null,
-                setValue = { to ->
+                onChange = { to ->
                     var actionMap = context.getSetting(ActionsSettings)
                         .toActionEditorItems()
                         .ensureWellFormed()
@@ -109,12 +123,12 @@ val ActionsScreen = UserSettingsMenu(
             val currActionKey = actionMap[ActionCategory.ActionKey]?.firstOrNull()
             val isLanguageKeyEnabled = currActionKey == SwitchLanguageAction
 
-            SettingToggleRaw(
+            BoyboardToggleRow(
                 title = stringResource(R.string.action_settings_quick_option_language_switch_key),
+                checked = isLanguageKeyEnabled,
                 subtitle = stringResource(R.string.action_settings_quick_option_language_switch_key_subtitle),
-                enabled = isLanguageKeyEnabled,
-                disabled = currActionKey == null,
-                setValue = { to ->
+                enabled = currActionKey != null,
+                onChange = { to ->
                     var actionMap = context.getSetting(ActionsSettings)
                         .toActionEditorItems()
                         .ensureWellFormed()
@@ -150,24 +164,37 @@ val ActionsScreen = UserSettingsMenu(
 
         // TODO: Add a "Show voice input button" toggle
 
-        userSettingNavigationItem(
-            title = R.string.action_editor_title,
+        UserSetting(
+            name = R.string.action_editor_title,
             subtitle = R.string.action_editor_subtitle,
-            style = NavigationItemStyle.Misc,
-            navigateTo = "actionEdit"
-        ),
+        ) {
+            val nav = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.action_editor_title),
+                subtitle = stringResource(R.string.action_editor_subtitle),
+                onClick = { nav?.navigate("actionEdit") },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
 
         userSettingDecorationOnly {
             ScreenTitle(stringResource(R.string.action_settings_action_settings))
         }
     ) + AllActionsMap.mapNotNull { v ->
         v.value.settingsMenu?.let {
-            userSettingNavigationItem(
-                title = v.value.name,
-                style = NavigationItemStyle.HomeTertiary,
-                navigateTo = "actions/" + v.key.urlEncode(),
-                icon = v.value.icon
-            )
+            UserSetting(
+                name = v.value.name,
+            ) {
+                val nav = LocalNavController.current
+                BoyboardRow(
+                    title = stringResource(v.value.name),
+                    icon = { BoyboardRowIcon(v.value.icon) },
+                    onClick = { nav?.navigate("actions/" + v.key.urlEncode()) },
+                ) {
+                    Icon(Icons.Default.ArrowForward, contentDescription = null)
+                }
+            }
         }
     }
 )

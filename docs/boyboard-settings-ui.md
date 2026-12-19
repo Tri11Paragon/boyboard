@@ -4,8 +4,10 @@
 (`uix/settings/boyboard/BoyboardComponents.kt`); the pilot (voice-input sub-pages) is repointed and
 accepted by the maintainer ("this looks good"); the main voice page (`pages/VoiceInput.kt`) is
 repointed with icons kept on every row. The maintainer then exempted the main settings page
-("the main settings page is fine how it is") and asked for **all sub-pages** to be converted —
-in progress, see "Rollout".
+("the main settings page is fine how it is") and asked for **all sub-pages** to be converted.
+Two waves are done (voice pages + PredictiveText; then Swipe / WordBlacklist / Help / Misc /
+Search / Actions / Credits / AddLanguage); remaining: `Typing.kt` (the big one), `Languages.kt`,
+`pdict/`, `modelmanager/`, `DevSettings.kt`, themes — see "Rollout".
 
 **Audience:** the agent (or agents) maintaining this fork. The human maintainer deliberately does not
 read or write this Android UI code; every change here is agent work, and this document is the contract
@@ -81,6 +83,10 @@ compaction must not strip icons.
 - **FUTO controls stay FUTO's.** The backend row reuses FUTO's `DropDownPicker` composable inside
   the Boyboard row shell; switches and sliders are plain Material controls rendered by the Boyboard
   layer. Only row shells are Boyboard's; FUTO component files are never forked.
+- **Radio rows: button trailing.** FUTO's `SettingRadio` puts the radio button in the leading icon
+  column (44 dp indent). Boyboard's `BoyboardRadioGroup` puts it **trailing**, so option text starts
+  at the same 16 dp as every other row; FUTO's `hints` (key-layout previews, used by the number-row
+  style setting) render beside the radio. Radio semantics are unchanged.
 
 ## What this means for merges — runbook for the agent doing the update
 
@@ -142,12 +148,22 @@ When merging `origin/master`:
    (coloured circle icon, no arrow); Boyboard renders **sub-page nav rows like the voice page** —
    plain tinted icon + trailing arrow — for a consistent fork look. The coloured circles stay on the
    main page, which is exempt.
-6. Pending: remaining sub-pages — `Swipe.kt`, `WordBlacklist.kt`, `Help.kt`, `Misc.kt`, `Search.kt`,
-   `Actions.kt`, `Credits.kt`, `AddLanguage.kt`, `Typing.kt` (the big one: hosts the keyboard /
-   typing / number-row / long-press / resize menus), `Languages.kt`, the `pdict/` and
-   `modelmanager/` lists, `DevSettings.kt`, themes screens. `Home.kt` is **exempt** (maintainer: the
-   main page is fine). Custom editor/preview screens (resize preview, long-press layout editor,
-   theme editor, …) are not row lists — evaluate case by case; they likely stay FUTO-rendered
-   unless the maintainer wants them touched.
-7. This document plus the runbook is the maintenance contract. Update it whenever the design or the
+6. **Done (2026-12-19):** second wave of the sub-page sweep — `Swipe.kt` (toggles, KASROZ +
+   shortcuts nav rows, suggestion-mode radio group with preview subcontent, legacy-swipe toggle),
+   `WordBlacklist.kt` (both toggles keep the legacy-default pref chain; blacklisted-word rows),
+   `Help.kt` (version rows keep the clipboard + developer easter-egg logic verbatim; six openURI
+   rows), `Misc.kt` (export/import rows), `Search.kt` (the "option exists but disabled" fallback
+   row — search results render through the converted pages automatically), `Actions.kt` (the two
+   quick-option toggles keep FUTO's action-map bookkeeping; `SettingToggleRaw(enabled, …)` maps to
+   `BoyboardToggleRow(checked = enabled, enabled = !disabled)`; per-action editor rows keep their
+   category icons), `Credits.kt` (contribution rows + project-info URL row; the custom category
+   cards stay), `AddLanguage.kt` (language list rows; layout-preview screen stays). `KASROZMenu`
+   and the action/theme editors stay FUTO-rendered (demo/editor screens, not row lists).
+7. Pending: `Typing.kt` (the big one: hosts the keyboard / typing / number-row / long-press / resize
+   menus — five sliders, two radio groups, `PrimarySettingToggle` pills to judge per page),
+   `Languages.kt`, the `pdict/` and `modelmanager/` lists, `DevSettings.kt`, themes screens.
+   `Home.kt` is **exempt** (maintainer: the main page is fine). Custom editor/preview screens
+   (resize preview, long-press layout editor, theme editor, …) are not row lists — evaluate case by
+   case; they likely stay FUTO-rendered unless the maintainer wants them touched.
+8. This document plus the runbook is the maintenance contract. Update it whenever the design or the
    merge process changes.

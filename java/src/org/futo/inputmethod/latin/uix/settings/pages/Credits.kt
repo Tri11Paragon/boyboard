@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,13 +34,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.settings.BottomSpacer
-import org.futo.inputmethod.latin.uix.settings.NavigationItem
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.Route
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
 import org.futo.inputmethod.latin.uix.settings.SpacedColumn
+import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
 import org.futo.inputmethod.latin.uix.settings.pages.credits.ThirdPartyItem
 import org.futo.inputmethod.latin.uix.settings.pages.credits.ThirdPartyList
 import org.futo.inputmethod.latin.uix.settings.pages.credits.codeContribs
@@ -46,7 +48,6 @@ import org.futo.inputmethod.latin.uix.settings.pages.credits.languageContribs
 import org.futo.inputmethod.latin.uix.settings.pages.credits.layoutContribs
 import org.futo.inputmethod.latin.uix.settings.pages.credits.text
 import org.futo.inputmethod.latin.uix.settings.render
-import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.updates.openURI
 
@@ -71,14 +72,15 @@ fun ProjectInfoView(
             textAlign = TextAlign.Center
         )
 
-        NavigationItem(
+        BoyboardRow(
             title = stringResource(R.string.credits_menu_project_url_link),
             subtitle = info.projectUrl,
-            style = NavigationItemStyle.ExternalLink,
-            navigate = {
+            onClick = {
                 context.openURI(info.projectUrl)
-            }
-        )
+            },
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
+        }
 
         Spacer(Modifier.height(16.dp))
 
@@ -202,29 +204,44 @@ fun CreditCategorySection(
     }
 }
 
+/**
+ * Credits — the category cards and contribution rows. The rows render
+ * through the Boyboard row components (see docs/boyboard-settings-ui.md);
+ * FUTO puts no icons on them, so none are added. The colorful category
+ * cards ([CreditCategorySection]) and the modification notice are boyboard
+ * custom UI and stay as they are.
+ */
 val CreditsScreenLite = UserSettingsMenu(
     title = R.string.credits_menu_title,
     navPath = "credits", registerNavPath = false,
     settings = listOf(
-        userSettingNavigationItem(
-            title = (R.string.credits_menu_contribute_translations_button),
-            style = NavigationItemStyle.Misc,
-            navigate = {
-                it.context.openURI("https://i18n-keyboard.futo.org/")
-            }),
-        userSettingNavigationItem(
-            title = (R.string.credits_menu_contribute_keyboard_layouts_button),
-            style = NavigationItemStyle.Misc,
-            navigate = {
-                it.context.openURI("https://github.com/futo-org/futo-keyboard-layouts")
-            }),
-        userSettingNavigationItem(
-            title = (R.string.credits_menu_contribute_code_button),
-            style = NavigationItemStyle.Misc,
-            navigate = {
-                it.context.openURI("https://github.com/futo-org/android-keyboard/")
-            })
-
+        UserSetting(name = R.string.credits_menu_contribute_translations_button) {
+            val context = LocalContext.current
+            BoyboardRow(
+                title = stringResource(R.string.credits_menu_contribute_translations_button),
+                onClick = { context.openURI("https://i18n-keyboard.futo.org/") },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
+        UserSetting(name = R.string.credits_menu_contribute_keyboard_layouts_button) {
+            val context = LocalContext.current
+            BoyboardRow(
+                title = stringResource(R.string.credits_menu_contribute_keyboard_layouts_button),
+                onClick = { context.openURI("https://github.com/futo-org/futo-keyboard-layouts") },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
+        UserSetting(name = R.string.credits_menu_contribute_code_button) {
+            val context = LocalContext.current
+            BoyboardRow(
+                title = stringResource(R.string.credits_menu_contribute_code_button),
+                onClick = { context.openURI("https://github.com/futo-org/android-keyboard/") },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
     )
 )
 

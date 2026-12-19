@@ -264,12 +264,14 @@ fun BoyboardRowIcon(@DrawableRes icon: Int) {
 
 /**
  * A group of radio rows under a section title — the Boyboard counterpart of
- * FUTO's `SettingRadio` (swipe suggestion mode, number-row style). Each
- * option is a [BoyboardRow] whose icon slot holds the [RadioButton] (FUTO
- * puts it there too), with the same radio semantics. [hints] render as
- * trailing content — FUTO uses them for little key-layout previews — and
- * [subcontent] fills the row's subtitle area (Swipe uses it for suggestion
- * previews).
+ * FUTO's `SettingRadio` (swipe suggestion mode, number-row style), with one
+ * deliberate deviation: the [RadioButton] sits **trailing** instead of in a
+ * leading icon column, so option text starts at the same 16 dp as every
+ * other row on the page. FUTO's leading radio costs 44 dp of indent; the
+ * fork keeps dead space at zero (docs/boyboard-settings-ui.md). The radio
+ * semantics are FUTO's. [hints] render beside the radio — FUTO uses them
+ * for little key-layout previews — and [subcontent] fills the row's
+ * subtitle area (Swipe uses it for suggestion previews).
  */
 @Composable
 fun <T> BoyboardRadioGroup(
@@ -283,9 +285,9 @@ fun <T> BoyboardRadioGroup(
     ScreenTitle(title, showBack = false)
     Column {
         options.zip(optionNames).forEachIndexed { i, (option, name) ->
+            val hint = hints?.getOrNull(i)
             BoyboardRow(
                 title = name,
-                icon = { RadioButton(selected = setting.value == option, onClick = null) },
                 onClick = { setting.setValue(option) },
                 modifier = Modifier.clearAndSetSemantics {
                     this.text = AnnotatedString(name)
@@ -294,7 +296,13 @@ fun <T> BoyboardRadioGroup(
                 },
                 subcontent = subcontent?.getOrNull(i),
             ) {
-                hints?.getOrNull(i)?.invoke()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hint != null) {
+                        hint()
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    RadioButton(selected = setting.value == option, onClick = null)
+                }
             }
         }
     }

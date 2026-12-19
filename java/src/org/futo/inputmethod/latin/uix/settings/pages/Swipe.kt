@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,16 +50,16 @@ import org.futo.inputmethod.latin.uix.settings.NavigationItem
 import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
-import org.futo.inputmethod.latin.uix.settings.SettingRadio
-import org.futo.inputmethod.latin.uix.settings.SettingToggleDataStore
 import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRadioGroup
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardToggleRow
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
+import org.futo.inputmethod.latin.uix.settings.useSharedPrefsBool
 import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
-import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
-import org.futo.inputmethod.latin.uix.settings.userSettingToggleSharedPrefs
 import org.futo.inputmethod.latin.uix.suggestionStyleAlternative
 import org.futo.inputmethod.latin.uix.suggestionStylePrimary
 import org.futo.inputmethod.updates.openURI
@@ -218,19 +221,31 @@ val SwipeMenu = UserSettingsMenu(
     title = R.string.swipe_settings_title,
     navPath = "swipe", registerNavPath = true,
     settings = listOf(
-        userSettingToggleSharedPrefs(
-            title = R.string.swipe_settings_enable_swipe_typing,
+        UserSetting(
+            name = R.string.swipe_settings_enable_swipe_typing,
             subtitle = R.string.swipe_settings_enable_swipe_typing_subtitle,
-            key = Settings.PREF_GESTURE_INPUT,
-            default = {true},
-        ),
+        ) {
+            val enable = useSharedPrefsBool(Settings.PREF_GESTURE_INPUT, true)
+            BoyboardToggleRow(
+                title = stringResource(R.string.swipe_settings_enable_swipe_typing),
+                subtitle = stringResource(R.string.swipe_settings_enable_swipe_typing_subtitle),
+                checked = enable.value,
+                onChange = { enable.setValue(it) },
+            )
+        },
 
-        userSettingToggleSharedPrefs(
-            title = R.string.swipe_settings_sensitive_swipe,
+        UserSetting(
+            name = R.string.swipe_settings_sensitive_swipe,
             subtitle = R.string.swipe_settings_sensitive_swipe_subtitle,
-            key = Settings.PREF_GESTURE_INPUT_SENSITIVITY,
-            default = {false},
-        ),
+        ) {
+            val sensitive = useSharedPrefsBool(Settings.PREF_GESTURE_INPUT_SENSITIVITY, false)
+            BoyboardToggleRow(
+                title = stringResource(R.string.swipe_settings_sensitive_swipe),
+                subtitle = stringResource(R.string.swipe_settings_sensitive_swipe_subtitle),
+                checked = sensitive.value,
+                onChange = { sensitive.setValue(it) },
+            )
+        },
 
         // KASROZ is primarily for English and the menu isn't translated, so it's hidden if user
         // doesn't have English layout
@@ -238,14 +253,15 @@ val SwipeMenu = UserSettingsMenu(
             englishSubtypes().isNotEmpty()
         }, appearInSearchIfVisibilityCheckFailed = false) {
             val nav = LocalNavController.current
-            NavigationItem(
-                stringResource(R.string.swipe_settings_kasroz),
+            BoyboardRow(
+                title = stringResource(R.string.swipe_settings_kasroz),
                 subtitle = stringResource(R.string.swipe_settings_kasroz_subtitle),
-                style = NavigationItemStyle.Misc,
-                navigate = {
+                onClick = {
                     nav?.navigate("kasroz")
-                }
-            )
+                },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
         },
 
         UserSetting(
@@ -259,7 +275,7 @@ val SwipeMenu = UserSettingsMenu(
 
             val setting = useDataStore(DisplayTop4Setting)
 
-            SettingRadio(
+            BoyboardRadioGroup(
                 title = stringResource(R.string.swipe_settings_suggest_mode),
                 options = listOf(true, false),
                 optionNames = listOf(
@@ -278,12 +294,20 @@ val SwipeMenu = UserSettingsMenu(
             ScreenTitle(stringResource(R.string.swipe_settings_miscellaneous_title))
         },
 
-        userSettingNavigationItem(
-            title = R.string.swipe_settings_configure_shortcuts,
+        UserSetting(
+            name = R.string.swipe_settings_configure_shortcuts,
             subtitle = R.string.swipe_settings_configure_shortcuts_subtitle,
-            navigateTo = LongPressMenu.navPath,
-            style = NavigationItemStyle.Misc
-        ).copy(appearsInSearch=false),
+            appearsInSearch = false,
+        ) {
+            val nav = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.swipe_settings_configure_shortcuts),
+                subtitle = stringResource(R.string.swipe_settings_configure_shortcuts_subtitle),
+                onClick = { nav?.navigate(LongPressMenu.navPath) },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
 
         userSettingDecorationOnly {
             val useLegacy = useDataStoreValue(LegacySwipeSetting)
@@ -297,11 +321,13 @@ val SwipeMenu = UserSettingsMenu(
                     Text(stringResource(R.string.swipe_settings_show_unsupported))
                 }
             } else {
-                SettingToggleDataStore(
+                val legacy = useDataStore(LegacySwipeSetting)
+                BoyboardToggleRow(
                     title = stringResource(R.string.swipe_settings_use_old_swipe),
                     subtitle = stringResource(
                         if(useLegacy) R.string.swipe_settings_use_old_swipe_subtitle else R.string.swipe_settings_use_old_swipe_subtitle_short),
-                    setting = LegacySwipeSetting
+                    checked = legacy.value,
+                    onChange = { legacy.setValue(it) },
                 )
             }
         },

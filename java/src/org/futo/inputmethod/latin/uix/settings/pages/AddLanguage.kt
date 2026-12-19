@@ -33,11 +33,10 @@ import org.futo.inputmethod.latin.Subtypes
 import org.futo.inputmethod.latin.uix.KeyboardLayoutPreview
 import org.futo.inputmethod.latin.uix.SettingsTextEdit
 import org.futo.inputmethod.latin.uix.actions.searchMultiple
-import org.futo.inputmethod.latin.uix.settings.NavigationItem
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.Route
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.v2keyboard.LayoutManager
 import java.text.Normalizer
@@ -50,6 +49,12 @@ fun normalize(str: String): String {
 }
 
 
+/**
+ * Language picker — the language list renders through the Boyboard row
+ * component (see docs/boyboard-settings-ui.md); FUTO has no icons on it,
+ * so none are added. The layout-preview screen below stays as-is (it is
+ * built around [KeyboardLayoutPreview]).
+ */
 @Preview
 @Composable
 fun SelectLanguageScreen(navController: NavHostController = rememberNavController()) {
@@ -93,13 +98,12 @@ fun SelectLanguageScreen(navController: NavHostController = rememberNavControlle
         }
 
         items(searchKeys) {
-            NavigationItem(
+            BoyboardRow(
                 title = Subtypes.getLocaleDisplayName(it, systemLocale),
                 subtitle = Subtypes.getLocaleDisplayName(it, it),
-                style = NavigationItemStyle.MiscNoArrow,
-                navigate = {
+                onClick = {
                     navController.navigate(Route.AddLayout(it.toLanguageTag()))
-                }
+                },
             )
         }
     }

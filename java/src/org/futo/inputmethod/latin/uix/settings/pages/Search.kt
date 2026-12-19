@@ -37,11 +37,10 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.SettingsTextEdit
 import org.futo.inputmethod.latin.uix.settings.BottomSpacer
-import org.futo.inputmethod.latin.uix.settings.NavigationItem
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.SettingsMenus
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
 import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
 import org.futo.inputmethod.latin.uix.theme.Typography
 
@@ -93,16 +92,15 @@ private fun normalizeString(s: String): String {
                 if(it.appearInSearchIfVisibilityCheckFailed) {
                     userSettingDecorationOnly {
                         val nav = LocalNavController.current
-                        NavigationItem(
+                        BoyboardRow(
                             title = stringResource(it.name),
-                            style = NavigationItemStyle.MiscNoArrow,
                             subtitle = stringResource(
                                 R.string.settings_search_option_exists_but_disabled,
                                 stringResource(v.first.title)
                             ),
-                            navigate = {
+                            onClick = {
                                 nav!!.navigate(v.first.navPath)
-                            }
+                            },
                         )
                     }
                 } else {
