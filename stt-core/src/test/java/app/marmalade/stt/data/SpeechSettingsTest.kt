@@ -68,4 +68,17 @@ class SpeechSettingsTest {
         store.edit { it[intPreferencesKey("speech_linger_minutes")] = 999 }
         assertEquals(SpeechPrefs.MAX_LINGER_MINUTES, settings.current().lingerMinutes)
     }
+
+    @Test
+    fun `the warm hold seed lands once and never overwrites a choice (91)`() = runBlocking {
+        settings.seedLingerMinutesIfUnset(1)
+        assertEquals(1, settings.current().lingerMinutes)
+        // A later recommendation changes nothing while something is stored.
+        settings.seedLingerMinutesIfUnset(0)
+        assertEquals(1, settings.current().lingerMinutes)
+        // And a user drag always wins over any seed.
+        settings.setLingerMinutes(5)
+        settings.seedLingerMinutesIfUnset(1)
+        assertEquals(5, settings.current().lingerMinutes)
+    }
 }

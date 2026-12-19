@@ -475,6 +475,21 @@ class SpeechPrefsTest {
     }
 
     @Test
+    fun `the warm hold default follows the active engine against the phone's RAM (91)`() {
+        // Turbo needs 5.5 GB of RAM under the recommender's fit rule: a 6 GB
+        // phone holds it, a 4 GB one does not.
+        val sixGb = SpeechPrefs(deviceTotalMemBytes = 6L shl 30, recommendedEngineId = turbo.id)
+        assertEquals(1, sixGb.autoLingerMinutes())
+        val fourGb = SpeechPrefs(deviceTotalMemBytes = (3.6 * (1L shl 30)).toLong(), recommendedEngineId = turbo.id)
+        assertEquals(0, fourGb.autoLingerMinutes())
+        // A small engine fits a small phone: a 3 GB phone runs 110M, so it holds it.
+        val small = SpeechPrefs(deviceTotalMemBytes = 3L shl 30, recommendedEngineId = "parakeet-tdt-110m-en")
+        assertEquals(1, small.autoLingerMinutes())
+        // No RAM measured yet: no opinion; the seed waits for the first measurement.
+        assertNull(SpeechPrefs(recommendedEngineId = turbo.id).autoLingerMinutes())
+    }
+
+    @Test
     fun `a phone with fewer recognizer threads pays each engine's thread penalty`() {
         val parakeet = SttEngineCatalog.byId(SttEngineCatalog.PARAKEET_ULTRA)!!
         val pixel = SpeechPrefs(deviceProbeMs = SpeedBudget.PROBE_REFERENCE_MS, deviceProbeThreads = 4)

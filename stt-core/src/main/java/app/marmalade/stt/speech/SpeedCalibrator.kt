@@ -135,8 +135,20 @@ class SpeedCalibrator constructor(
         val recommendation = prefs.recommendation(totalMem)
         keepRunningEngine(prefs, recommendation.engine.id)
         settings.setRecommendedEngine(recommendation.engine.id)
+        seedLingerMinutes()
         Log.i(TAG, "Recommended ${recommendation.engine.id} (${recommendation.reason}, ${recommendation.language})")
         return recommendation
+    }
+
+    /**
+     * #91: the warm hold default for this phone — a minute when the active
+     * engine's peak fits its RAM under the recommender's own rule, none when
+     * it doesn't ([SpeechPrefs.autoLingerMinutes]). It only ever lands while
+     * the user has stored nothing: their slider choice always wins.
+     */
+    private suspend fun seedLingerMinutes() {
+        val minutes = settings.current().autoLingerMinutes() ?: return
+        settings.seedLingerMinutesIfUnset(minutes)
     }
 
     /**

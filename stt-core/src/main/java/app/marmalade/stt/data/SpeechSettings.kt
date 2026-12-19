@@ -58,8 +58,9 @@ import kotlinx.coroutines.flow.map
  *   model stays loaded after the last dictation ([WarmHold], #91) before it
  *   is freed, in minutes; 0 frees it at once. A slider up to
  *   [MAX_LINGER_MINUTES], default [DEFAULT_LINGER_MINUTES] (boyboard: #91's
- *   fixed five minutes became one, then this). With [keepModelLoaded] on the
- *   model is never freed and this is not consulted.
+ *   fixed five minutes became one, then this; the default seeds from the
+ *   phone once, [autoLingerMinutes]). With [keepModelLoaded] on the model is
+ *   never freed and this is not consulted. A value the user set is kept.
  * @property selectedEngineId the engine the user picked on the Engines tab;
  *   null until they pick one. What runs is [activeEngine].
  * @property developerEngines show the developer engines (#13) on the Engines
@@ -209,6 +210,21 @@ data class SpeechPrefs(
     /** The engine that runs: the selected one while it is visible, else the recommended one, else the default. */
     val activeEngine: SttEngineDescriptor
         get() = SttEngineCatalog.effective(selectedEngineId, developerEngines, recommendedEngineId)
+
+    /**
+     * The warm hold default for this phone (#91): a minute when the active
+     * engine's peak fits the RAM under [EngineRecommender.RAM_FRACTION] — the
+     * recommender's own fit rule, so a phone with room holds the model it
+     * runs and a phone that can only run one tightly frees it at once — and 0
+     * when it doesn't. Seeded once, when the phone is measured
+     * ([app.marmalade.stt.speech.SpeedCalibrator]); a value the user sets on
+     * the slider always wins over it. Null while the RAM is unknown.
+     */
+    fun autoLingerMinutes(): Int? {
+        val mem = deviceTotalMemBytes ?: return null
+        val peak = engineCosts[activeEngine.id]?.peakRssMb ?: return DEFAULT_LINGER_MINUTES
+        return if (EngineRecommender.fitsMemory(peak, mem)) DEFAULT_LINGER_MINUTES else 0
+    }
 
     /** [engine] runs if selected ([SttEngineCatalog.runnable] under these settings). */
     fun runnable(engine: SttEngineDescriptor): Boolean = SttEngineCatalog.runnable(engine, developerEngines)
@@ -441,6 +457,20 @@ class SpeechSettings constructor(
     suspend fun setLingerMinutes(minutes: Int) {
         dataStore.edit {
             it[LINGER_MINUTES] = minutes.coerceIn(SpeechPrefs.MIN_LINGER_MINUTES, SpeechPrefs.MAX_LINGER_MINUTES)
+        }
+    }
+
+    /**
+     * Seeds the warm hold default once (#91): writes [minutes] only while no
+     * value is stored, so a value the user set on the slider — before or
+     * after this runs — always wins. Runs on every recommendation; it can
+     * only ever land while nothing is stored.
+     */
+    suspend fun seedLingerMinutesIfUnset(minutes: Int) {
+        dataStore.edit {
+            if (it[LINGER_MINUTES] == null) {
+                it[LINGER_MINUTES] = minutes
+            }
         }
     }
 
