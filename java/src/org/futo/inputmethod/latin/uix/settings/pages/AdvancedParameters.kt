@@ -10,7 +10,7 @@ import androidx.navigation.compose.rememberNavController
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
-import org.futo.inputmethod.latin.uix.settings.SettingSlider
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardSettingSlider
 import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.xlm.AutocorrectThresholdSetting
 import org.futo.inputmethod.latin.xlm.BinaryDictTransformerWeightSetting
@@ -24,7 +24,7 @@ fun AdvancedParametersScreen(navController: NavHostController = rememberNavContr
 
         Tip(stringResource(R.string.prediction_settings_transformer_advanced_params_experimental_notice))
 
-        SettingSlider(
+        BoyboardSettingSlider(
             title = stringResource(R.string.prediction_settings_transformer_advanced_params_transformer_lm_strength),
             subtitle = stringResource(R.string.prediction_settings_transformer_advanced_params_transformer_lm_strength_subtitle, "${BinaryDictTransformerWeightSetting.default}"),
             setting = BinaryDictTransformerWeightSetting,
@@ -57,7 +57,7 @@ fun AdvancedParametersScreen(navController: NavHostController = rememberNavContr
             power = 2.5f
         )
 
-        SettingSlider(
+        BoyboardSettingSlider(
             title = stringResource(R.string.prediction_settings_transformer_advanced_params_autocorrect_threshold),
             subtitle = stringResource(
                 R.string.prediction_settings_transformer_advanced_params_autocorrect_threshold_subtitle,

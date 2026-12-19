@@ -2,6 +2,9 @@ package org.futo.inputmethod.latin.uix.settings.pages.pdict
 
 import android.app.Activity
 import android.content.Intent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -48,8 +50,8 @@ import org.futo.inputmethod.latin.uix.SettingsTextEdit
 import org.futo.inputmethod.latin.uix.UserDictionaryIO
 import org.futo.inputmethod.latin.uix.findActivity
 import org.futo.inputmethod.latin.uix.getImportedUserDictFilesForLocale
-import org.futo.inputmethod.latin.uix.settings.NavigationItem
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
 import org.futo.inputmethod.latin.uix.settings.Route
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
@@ -234,53 +236,57 @@ fun PersonalDictionaryLanguageListForLocale(
         if(localeSupportsFileImport(locale) || files.isNotEmpty()) {
             item {
                 ScreenTitle(stringResource(R.string.personal_dictionary_imported_additional_files_list_header))
-                NavigationItem(
+                BoyboardRow(
                     title = stringResource(R.string.personal_dictionary_import_additional_file),
-                    style = NavigationItemStyle.HomePrimary,
-                    navigate = {
+                    icon = { BoyboardRowIcon(R.drawable.plus_circle) },
+                    onClick = {
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "text/plain"
                         }
                         findActivity(context)!!.startActivityForResult(intent, IMPORT_SETTINGS_REQUEST)
-                    },
-                    icon = painterResource(R.drawable.plus_circle)
-                )
+                    }
+                ) {
+                    Icon(Icons.Default.ArrowForward, contentDescription = null)
+                }
             }
             items(files) {
-                NavigationItem(
+                BoyboardRow(
                     title = it.second,
-                    style = NavigationItemStyle.MiscNoArrow,
-                    navigate = {
+                    icon = { BoyboardRowIcon(R.drawable.file_text) },
+                    onClick = {
                         navController.navigate(Route.PersonalDictDelete(it.first.name))
-                    },
-                    icon = painterResource(R.drawable.file_text)
-                )
+                    }
+                ) {
+                    Icon(Icons.Default.ArrowForward, contentDescription = null)
+                }
             }
 
             item { ScreenTitle(stringResource(R.string.personal_dictionary_words_list_header)) }
         }
 
         item {
-            NavigationItem(
+            BoyboardRow(
                 title = stringResource(R.string.user_dict_settings_add_menu_title),
-                style = NavigationItemStyle.HomePrimary,
-                navigate = {
+                icon = { BoyboardRowIcon(R.drawable.plus_circle) },
+                onClick = {
                     navController.navigate(Route.PersonalDictWord(locale?.toLanguageTag(), null))
-                },
-                icon = painterResource(R.drawable.plus_circle)
-            )
+                }
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
         }
         items(words) {
             val transformed = ExceptionalPersonalDictionaryLanguages[locale?.language]?.transformNavWord(it) ?: it
-            NavigationItem(
+            BoyboardRow(
                 title = transformed.word,
                 subtitle = transformed.shortcut,
-                style = NavigationItemStyle.MiscNoArrow,
-                navigate = {
+                onClick = {
                     navController.navigate(Route.PersonalDictWord(locale?.toLanguageTag(), Json.encodeToString(it)))
                 }
-            )
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
         }
     }
 }
@@ -306,26 +312,28 @@ fun PersonalDictionaryLanguageList() {
 
     ScrollableList {
         ScreenTitle(stringResource(R.string.edit_personal_dictionary), showBack = true, navController = nav)
-        NavigationItem(
+        BoyboardRow(
             title = stringResource(R.string.user_dict_settings_all_languages),
             subtitle = pluralStringResource(R.plurals.personal_dictionary_language_word_count, allLanguagesCount, allLanguagesCount),
-            style = NavigationItemStyle.MiscNoArrow,
-            navigate = {
+            onClick = {
                 nav!!.navigate(Route.PersonalDictList(null))
             }
-        )
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
+        }
         languages.forEach {
             val exception = ExceptionalPersonalDictionaryLanguages[it.first.language]
             if(exception?.supported == false) return@forEach
 
-            NavigationItem(
+            BoyboardRow(
                 title = it.first.getDisplayName(LocalConfiguration.current.locale),
                 subtitle = pluralStringResource(R.plurals.personal_dictionary_language_word_count, it.second, it.second),
-                style = NavigationItemStyle.MiscNoArrow,
-                navigate = {
+                onClick = {
                     nav!!.navigate(Route.PersonalDictList(it.first.toLanguageTag()))
                 }
-            )
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
         }
     }
 }

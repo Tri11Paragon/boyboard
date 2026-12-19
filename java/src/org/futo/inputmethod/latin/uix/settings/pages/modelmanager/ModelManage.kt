@@ -1,5 +1,8 @@
 package org.futo.inputmethod.latin.uix.settings.pages.modelmanager
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -24,8 +27,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.uix.USE_TRANSFORMER_FINETUNING
-import org.futo.inputmethod.latin.uix.settings.NavigationItem
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
 import org.futo.inputmethod.latin.uix.settings.Tip
@@ -50,25 +52,28 @@ fun DamagedModelScreen(model: ModelInfoLoader, navController: NavHostController 
 
         Tip("This model is damaged, its metadata could not be loaded. It may be corrupt or it may not be a valid model file.")
 
-        NavigationItem(
+        BoyboardRow(
             title = "Visit FAQ",
-            style = NavigationItemStyle.Misc,
-            navigate = {
+            onClick = {
                 context.openURI("https://gitlab.futo.org/alex/futo-keyboard-lm-docs/-/blob/main/README.md")
             }
-        )
-        NavigationItem(
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
+        }
+        BoyboardRow(
             title = "Export to file",
-            style = NavigationItemStyle.Misc,
-            navigate = { triggerModelExport(context, model.path) }
-        )
-        NavigationItem(
+            onClick = { triggerModelExport(context, model.path) }
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
+        }
+        BoyboardRow(
             title = "Delete",
-            style = NavigationItemStyle.Misc,
-            navigate = {
+            onClick = {
                 navController.navigate("modelDelete/${model.path.absolutePath.urlEncode()}")
             }
-        )
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
+        }
     }
 }
 
@@ -158,54 +163,52 @@ fun ManageModelScreen(model: ModelInfo = PreviewModels[0], navController: NavHos
                 "Set default model for $lang"
             }
 
-            val style = if(isDefaultOption) {
-                NavigationItemStyle.MiscNoArrow
-            } else {
-                NavigationItemStyle.Misc
-            }
-
-            NavigationItem(
+            BoyboardRow(
                 title = text,
-                style = style,
-                navigate = {
+                onClick = {
                     coroutineScope.lifecycleScope.launch {
                         ModelPaths.updateModelOption(context, lang, file)
                     }
                 }
-            )
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
         }
 
         Spacer(modifier = Modifier.height(32.dp))
         ScreenTitle("Actions")
 
-        NavigationItem(
+        BoyboardRow(
             title = "Export to file",
-            style = NavigationItemStyle.Misc,
-            navigate = {
+            onClick = {
                 if(model.finetune_count > 0) {
                     navController.navigate("modelExport/${model.path.urlEncode()}")
                 } else {
                     triggerModelExport(context, file)
                 }
             }
-        )
-
-        if(finetuningEnabled.value) {
-            NavigationItem(
-                title = "Finetune model",
-                style = NavigationItemStyle.Misc,
-                navigate = {
-                    navController.navigate("finetune/${model.path.urlEncode()}")
-                }
-            )
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
         }
 
-        NavigationItem(
+        if(finetuningEnabled.value) {
+            BoyboardRow(
+                title = "Finetune model",
+                onClick = {
+                    navController.navigate("finetune/${model.path.urlEncode()}")
+                }
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        }
+
+        BoyboardRow(
             title = "Delete",
-            style = NavigationItemStyle.Misc,
-            navigate = {
+            onClick = {
                 navController.navigate("modelDelete/${model.path.urlEncode()}")
             }
-        )
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
+        }
     }
 }

@@ -1,5 +1,8 @@
 package org.futo.inputmethod.latin.uix.settings.pages.modelmanager
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -7,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -15,8 +17,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.runBlocking
 import org.futo.inputmethod.latin.R
-import org.futo.inputmethod.latin.uix.settings.NavigationItem
-import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
 import org.futo.inputmethod.latin.uix.settings.Tip
@@ -28,20 +30,19 @@ import java.util.Locale
 
 @Composable
 fun ModelNavigationItem(navController: NavHostController, name: String, isPrimary: Boolean, path: String) {
-    val style = if (isPrimary) {
-        NavigationItemStyle.HomePrimary
-    } else {
-        NavigationItemStyle.MiscNoArrow
-    }
-
-    NavigationItem(
+    // Boyboard: every model row keeps FUTO's cpu icon and a trailing arrow.
+    // `isPrimary` is retained for call compatibility; the Boyboard row does
+    // not visually distinguish the primary model (FUTO used a coloured
+    // HomePrimary circle for that).
+    BoyboardRow(
         title = name,
-        style = style,
-        navigate = {
+        icon = { BoyboardRowIcon(R.drawable.cpu) },
+        onClick = {
             navController.navigate("model/${URLEncoder.encode(path, "utf-8")}")
-        },
-        icon = painterResource(id = R.drawable.cpu)
-    )
+        }
+    ) {
+        Icon(Icons.Default.ArrowForward, contentDescription = null)
+    }
 }
 
 @Preview(showBackground = true)
@@ -90,12 +91,13 @@ fun ModelListScreen(navController: NavHostController = rememberNavController()) 
 
         Spacer(modifier = Modifier.height(32.dp))
         ScreenTitle("Actions")
-        NavigationItem(
+        BoyboardRow(
             title = "Import from file",
-            style = NavigationItemStyle.Misc,
-            navigate = {
+            onClick = {
                 openModelImporter(context)
             }
-        )
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
+        }
     }
 }

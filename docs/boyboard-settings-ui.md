@@ -6,8 +6,9 @@ accepted by the maintainer ("this looks good"); the main voice page (`pages/Voic
 repointed with icons kept on every row. The maintainer then exempted the main settings page
 ("the main settings page is fine how it is") and asked for **all sub-pages** to be converted.
 Three waves are done (voice pages + PredictiveText; then Swipe / WordBlacklist / Help / Misc /
-Search / Actions / Credits / AddLanguage; then `Typing.kt` — the big one); remaining: `Languages.kt`,
-`pdict/`, `modelmanager/`, `DevSettings.kt`, themes — see "Rollout".
+Search / Actions / Credits / AddLanguage; then `Typing.kt` — the big one); a fourth batch added `AdvancedParameters.kt`,
+`modelmanager/` (`ModelList.kt` + `ModelManage.kt`) and `pdict/PersonalDictionary.kt`; remaining:
+`Languages.kt`, `Payment.kt`, `DevSettings.kt`, themes, dev/editor screens — see "Rollout".
 
 **Audience:** the agent (or agents) maintaining this fork. The human maintainer deliberately does not
 read or write this Android UI code; every change here is agent work, and this document is the contract
@@ -90,13 +91,14 @@ compaction must not strip icons.
 
 ## What this means for merges — runbook for the agent doing the update
 
-boyboard is currently **0 behind / 31 ahead** of `origin/master` (merge-base `0e47cdaf7`, 2026-12-13;
+boyboard is currently **0 behind / 32 ahead** of `origin/master` (merge-base `0e47cdaf7`, 2026-12-13;
 re-check at merge time). FUTO files boyboard has already diverged on: `SettingsActivity.kt`,
 `SettingsNavigator.kt`, `uix/actions/VoiceInputAction.kt`, `credits/ThirdPartyList.kt`, and the
 converted pages `pages/VoiceInput.kt`, `pages/PredictiveText.kt`, `pages/Swipe.kt`,
 `pages/WordBlacklist.kt`, `pages/Help.kt`, `pages/Misc.kt`, `pages/Search.kt`, `pages/Actions.kt`,
-`pages/Credits.kt`, `pages/AddLanguage.kt`, `pages/Typing.kt`. (`pages/Languages.kt` was already
-diverged before the sweep.) `Components.kt` is **not** among them — and must stay that way.
+`pages/Credits.kt`, `pages/AddLanguage.kt`, `pages/Typing.kt`, `pages/AdvancedParameters.kt`,
+`pages/modelmanager/ModelList.kt`, `pages/modelmanager/ModelManage.kt`,
+`pages/pdict/PersonalDictionary.kt`. (`pages/Languages.kt` was already diverged before the sweep.) `Components.kt` is **not** among them — and must stay that way.
 
 When merging `origin/master`:
 
@@ -179,5 +181,15 @@ When merging `origin/master`:
    `Home.kt` is **exempt** (maintainer: the main page is fine). Custom editor/preview screens
    (resize preview, long-press layout editor, theme editor, …) are not row lists — evaluate case by
    case; they likely stay FUTO-rendered unless the maintainer wants them touched.
-8. This document plus the runbook is the maintenance contract. Update it whenever the design or the
+8. **Done (2026-12-19):** fourth batch — `AdvancedParameters.kt` (the two power sliders →
+   `BoyboardSettingSlider`), `modelmanager/` (`ModelNavigationItem` keeps FUTO's `cpu` icon on a
+   `BoyboardRow`; the damaged-model, set-default, export / finetune / delete rows become icon-less
+   `BoyboardRow`s + trailing arrow — that page has no icons to keep; `isPrimary` is retained for call
+   compatibility but no longer draws a colour), and `pdict/PersonalDictionary.kt` (import / add-word
+   rows keep the `plus_circle` icon, file rows keep `file_text`; word and language rows are icon-less
+   `BoyboardRow`s + arrow). Design note: pdict's Words section mixes an icon-carrying Add-word action
+   row with icon-less word rows, so text x differs within that one section — recorded here in case the
+   maintainer later wants content rows to carry icons too. Remaining after this: `Languages.kt`,
+   `Payment.kt`, `DevSettings.kt`, themes, dev/editor screens.
+9. This document plus the runbook is the maintenance contract. Update it whenever the design or the
    merge process changes.
