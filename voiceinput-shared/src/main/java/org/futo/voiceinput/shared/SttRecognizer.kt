@@ -40,12 +40,19 @@ import kotlin.math.pow
  *    text is delivered via [AudioRecognizerListener.finished].
  *  - [cancel] tears the session down and delivers [AudioRecognizerListener.cancelled].
  *
+ * Never-erase guarantee (the "text completely removed" bug): in TAP_STOP mode the
+ * dictation's only Final arrives at stop, and a blank [finished] would make
+ * ActionInputTransactionIME.commit("") clear the composing preview and insert nothing.
+ * Two guards keep shown text from being erased: Finals are dropped only when judged
+ * *silent* (the mic-floor tier, not the near-silent one that overlaps real quiet
+ * speech), and an empty accumulation falls back to the last partial shown.
+ *
  * The whisper [AudioRecognizer] is left in place (unused) so this swap is a clean
  * revert if the STT path needs it.
  *
  * NOTE: first cut — compiles clean, but mic/focus/BT-SCO/permission behaviour needs
- * on-device verification (see the Boyboard roadmap). The level-meter curve and the
- * near/silent-final filtering are the most likely tuning points.
+ * on-device verification (see the Boyboard roadmap). The level-meter curve is the
+ * most likely remaining tuning point.
  */
 class SttRecognizer(
     private val context: Context,
@@ -59,6 +66,15 @@ class SttRecognizer(
     private var sessionJob: Job? = null
     private val accumulated = StringBuilder()
     private var speechStarted = false
+
+    /**
+     * The last [SttEvent.Partial] text forwarded, for the never-erase guard in
+     * [emitFinished]: when the engine delivers no usable Final (NoSpeech, an empty
+     * stop-time decode, a silence-judged one), the partial the user watched is
+     * delivered instead of "".
+     */
+    private var lastPartial = ""
+
     /** True once a terminal listener callback (finished/cancelled/load-failed) has fired. */
     private var terminalEmitted = false
     private var focusRequest: AudioFocusRequest? = null
@@ -115,6 +131,7 @@ class SttRecognizer(
         requestAudioFocus()
         accumulated.clear()
         speechStarted = false
+        lastPartial = ""
         terminalEmitted = false
 
         val manager = BoyboardSpeech.manager()
@@ -156,19 +173,34 @@ class SttRecognizer(
 
             is SttEvent.SpeechEnded -> { /* utterance boundary; Final carries the text */ }
 
-            is SttEvent.Partial -> listener.partialResult(event.text)
+            is SttEvent.Partial -> {
+                lastPartial = event.text
+                listener.partialResult(event.text)
+            }
 
             is SttEvent.Final -> {
-                // Drop near-silent / silent segments (room noise, mic floor) so phantoms
-                // never reach the accumulated dictation; keep real words.
-                if (event.text.isNotBlank() && !event.nearSilent && !event.silent) {
-                    appendFinal(event.text)
+                // Drop only Finals judged *silent*: below NearSilence.SILENT_THRESHOLD_DB
+                // (-58 dBFS — digital silence or the mic floor), the tier where phantom
+                // phrases from noise live (#57 measured every such phantom at or below
+                // -60 dBFS, the quietest real speech at -49). Near-silent-but-audible
+                // Finals (-50..-58 dBFS) are kept: that band overlaps real quiet speech
+                // (calibration measured speech at -34..-49 dBFS), and in TAP_STOP mode
+                // the stop-time Final is the dictation's only one — dropping it after the
+                // user watched partials would deliver finished("") and erase the shown
+                // text (the "text completely removed" bug).
+                when {
+                    event.text.isBlank() -> { /* nothing to keep */ }
+                    event.silent -> Log.d(TAG, "Final dropped as silent: ${event.text.length} chars")
+                    else -> {
+                        if (event.nearSilent) Log.d(TAG, "Final kept despite near-silence: ${event.text.length} chars")
+                        appendFinal(event.text)
+                    }
                 }
             }
 
             is SttEvent.TooSlow -> { /* engine-recommender signal; not a UI concern here */ }
 
-            is SttEvent.NoSpeech -> { /* nothing spoken; finish() will deliver "" */ }
+            is SttEvent.NoSpeech -> { /* nothing kept; finish() delivers "", or the last partial if one was shown */ }
 
             is SttEvent.CatchingUp -> { /* engine lagging the mic; partials batched */ }
 
@@ -201,7 +233,16 @@ class SttRecognizer(
         if (terminalEmitted) return
         terminalEmitted = true
         abandonAudioFocus()
-        listener.finished(accumulated.toString().trim())
+        var result = accumulated.toString().trim()
+        if (result.isEmpty() && lastPartial.isNotBlank()) {
+            // Never-erase guard: the engine delivered no usable Final (NoSpeech, an
+            // empty stop-time decode, or a silent-judged one), but the user watched
+            // partial text while speaking. Deliver the last partial instead of "":
+            // committing "" would clear the composing preview and insert nothing.
+            Log.i(TAG, "No Final text; delivering the last partial instead (never-erase guard)")
+            result = lastPartial.trim()
+        }
+        listener.finished(result)
         sessionJob = null
     }
 

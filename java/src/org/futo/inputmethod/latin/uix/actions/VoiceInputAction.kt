@@ -285,7 +285,17 @@ private class VoiceInputActionWindow(
 
         manager.getLifecycleScope().launch(Dispatchers.Main) {
             val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
-            inputTransaction.commit(sanitized)
+            // Boyboard: never erase shown text. A blank result means the engine delivered
+            // no usable Final (NoSpeech, an empty stop-time decode, or a silence-judged
+            // one); commit("") would clear the composing preview and insert nothing — the
+            // "text completely removed" bug. Cancel instead: ActionInputTransactionIME's
+            // cancel() commits the last partial shown (or "" when no partial ever was,
+            // which is then a no-op).
+            if (sanitized.isBlank()) {
+                inputTransaction.cancel()
+            } else {
+                inputTransaction.commit(sanitized)
+            }
             manager.announce(result)
             manager.closeActionWindow()
         }
