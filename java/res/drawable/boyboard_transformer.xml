@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Boyboard: neural-network nodes — the transformer / language-model
+     toggle on the Predictive text page. Line art in FUTO's style: 24 dp,
+     1.6 stroke, white (tinted at draw time by BoyboardRowIcon). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- connections, drawn under the node circles -->
+    <path
+        android:pathData="M8.7,7.6L15.3,10.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M8.7,16.4L15.3,13.1"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <!-- input node, top -->
+    <path
+        android:pathData="M4,6.5a2.5,2.5 0 1 0 5,0a2.5,2.5 0 1 0 -5,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6" />
+    <!-- input node, bottom -->
+    <path
+        android:pathData="M4,17.5a2.5,2.5 0 1 0 5,0a2.5,2.5 0 1 0 -5,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6" />
+    <!-- output node -->
+    <path
+        android:pathData="M15,12a2.5,2.5 0 1 0 5,0a2.5,2.5 0 1 0 -5,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6" />
+</vector>

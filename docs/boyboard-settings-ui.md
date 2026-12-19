@@ -3,8 +3,9 @@
 **Status:** Decision (2026-12-19), implemented: shared component layer
 (`uix/settings/boyboard/BoyboardComponents.kt`); the pilot (voice-input sub-pages) is repointed and
 accepted by the maintainer ("this looks good"); the main voice page (`pages/VoiceInput.kt`) is
-repointed with icons kept on every row. Remaining pages are pending the next feel test — see
-"Icon handling".
+repointed with icons kept on every row. The maintainer then exempted the main settings page
+("the main settings page is fine how it is") and asked for **all sub-pages** to be converted —
+in progress, see "Rollout".
 
 **Audience:** the agent (or agents) maintaining this fork. The human maintainer deliberately does not
 read or write this Android UI code; every change here is agent work, and this document is the contract
@@ -83,10 +84,11 @@ compaction must not strip icons.
 
 ## What this means for merges — runbook for the agent doing the update
 
-boyboard is currently **0 behind / 25 ahead** of `origin/master` (merge-base `0e47cdaf7`, 2026-12-13).
-FUTO files boyboard has already diverged on: `SettingsActivity.kt`, `SettingsNavigator.kt`,
-`pages/VoiceInput.kt` (~110 lines), `uix/actions/VoiceInputAction.kt`, `pages/Languages.kt`,
-`pages/Credits.kt`, `credits/ThirdPartyList.kt`. `Components.kt` is **not** among them — and must stay that way.
+boyboard is currently **0 behind / 29 ahead** of `origin/master` (merge-base `0e47cdaf7`, 2026-12-13;
+re-check at merge time). FUTO files boyboard has already diverged on: `SettingsActivity.kt`,
+`SettingsNavigator.kt`, `pages/VoiceInput.kt` (~110 lines), `pages/PredictiveText.kt`,
+`uix/actions/VoiceInputAction.kt`, `pages/Languages.kt`, `pages/Credits.kt`,
+`credits/ThirdPartyList.kt`. `Components.kt` is **not** among them — and must stay that way.
 
 When merging `origin/master`:
 
@@ -129,8 +131,23 @@ When merging `origin/master`:
    (`BoyboardToggleRow` + `useDataStore` binding), and the three nav rows (`BoyboardRow` +
    `LocalNavController` navigation + trailing arrow). Every row carries an icon (see "Icon
    handling"); four new `boyboard_*.xml` drawables join the two reused FUTO ones.
-4. Pending: further pages (`Home.kt`, `Typing.kt`, `Languages.kt`, …) as the maintainer wishes.
-   Note for `Home.kt`: its `NavigationItemStyle.Home*` rows draw icons inside colored containers
-   (primary/secondary/tertiary container) — reproducing that treatment is the next design question.
-5. This document plus the runbook is the maintenance contract. Update it whenever the design or the
+4. **Done (2026-12-19):** component layer extended for the sub-page sweep — `BoyboardRadioGroup`
+   (FUTO `SettingRadio`: radio-button rows under a `ScreenTitle`, with FUTO's `hints`/`subcontent`
+   slots) and the slider family `BoyboardSettingSliderRow` + `BoyboardSettingSlider` /
+   `BoyboardSettingSliderSharedPrefsInt` wrappers (faithful port of FUTO's
+   `SettingSliderForDataStoreItem`: power curve, hard range, live save, tap-the-value number field).
+   Two new drawables: `boyboard_transformer`, `boyboard_keytap`.
+5. **Done (2026-12-19):** `pages/PredictiveText.kt` converted — first page of the sub-page sweep.
+   Design decision recorded here: FUTO draws sub-page nav rows with `NavigationItemStyle.Home*`
+   (coloured circle icon, no arrow); Boyboard renders **sub-page nav rows like the voice page** —
+   plain tinted icon + trailing arrow — for a consistent fork look. The coloured circles stay on the
+   main page, which is exempt.
+6. Pending: remaining sub-pages — `Swipe.kt`, `WordBlacklist.kt`, `Help.kt`, `Misc.kt`, `Search.kt`,
+   `Actions.kt`, `Credits.kt`, `AddLanguage.kt`, `Typing.kt` (the big one: hosts the keyboard /
+   typing / number-row / long-press / resize menus), `Languages.kt`, the `pdict/` and
+   `modelmanager/` lists, `DevSettings.kt`, themes screens. `Home.kt` is **exempt** (maintainer: the
+   main page is fine). Custom editor/preview screens (resize preview, long-press layout editor,
+   theme editor, …) are not row lists — evaluate case by case; they likely stay FUTO-rendered
+   unless the maintainer wants them touched.
+7. This document plus the runbook is the maintenance contract. Update it whenever the design or the
    merge process changes.

@@ -13,29 +13,49 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import kotlin.math.pow
+import org.futo.inputmethod.latin.uix.SettingsKey
+import org.futo.inputmethod.latin.uix.settings.DataStoreItem
+import org.futo.inputmethod.latin.uix.settings.ScreenTitle
+import org.futo.inputmethod.latin.uix.settings.useDataStore
+import org.futo.inputmethod.latin.uix.settings.useSharedPrefsInt
 import org.futo.inputmethod.latin.uix.theme.Typography
 
 /**
@@ -239,5 +259,230 @@ fun BoyboardRowIcon(@DrawableRes icon: Int) {
         painter = painterResource(icon),
         contentDescription = null,
         tint = LocalContentColor.current.copy(alpha = 0.75f),
+    )
+}
+
+/**
+ * A group of radio rows under a section title — the Boyboard counterpart of
+ * FUTO's `SettingRadio` (swipe suggestion mode, number-row style). Each
+ * option is a [BoyboardRow] whose icon slot holds the [RadioButton] (FUTO
+ * puts it there too), with the same radio semantics. [hints] render as
+ * trailing content — FUTO uses them for little key-layout previews — and
+ * [subcontent] fills the row's subtitle area (Swipe uses it for suggestion
+ * previews).
+ */
+@Composable
+fun <T> BoyboardRadioGroup(
+    title: String,
+    options: List<T>,
+    optionNames: List<String>,
+    setting: DataStoreItem<T>,
+    hints: List<@Composable () -> Unit>? = null,
+    subcontent: List<@Composable () -> Unit>? = null,
+) {
+    ScreenTitle(title, showBack = false)
+    Column {
+        options.zip(optionNames).forEachIndexed { i, (option, name) ->
+            BoyboardRow(
+                title = name,
+                icon = { RadioButton(selected = setting.value == option, onClick = null) },
+                onClick = { setting.setValue(option) },
+                modifier = Modifier.clearAndSetSemantics {
+                    this.text = AnnotatedString(name)
+                    this.role = Role.RadioButton
+                    this.selected = setting.value == option
+                },
+                subcontent = subcontent?.getOrNull(i),
+            ) {
+                hints?.getOrNull(i)?.invoke()
+            }
+        }
+    }
+}
+
+/**
+ * The slider family, Boyboard-rendered: a section title, an optional
+ * description, and a row of "current value | slider". Faithful to FUTO's
+ * `SettingSliderForDataStoreItem` — [power] curves the slider's travel,
+ * [transform] maps slider position to the stored value (saved live, as
+ * FUTO does), [hardRange] clamps typed values — and to its tap-the-value
+ * affordance: tapping the value text opens a number field so an exact value
+ * can be typed (applied on done / focus loss; an unparseable entry falls
+ * back to [default]).
+ *
+ * Prefer the [BoyboardSettingSlider] / [BoyboardSettingSliderSharedPrefsInt]
+ * wrappers, which bind a [SettingsKey] or a shared-preferences int the way
+ * FUTO's `SettingSlider` / `SettingSliderSharedPrefsInt` do.
+ */
+@Composable
+fun <T : Number> BoyboardSettingSliderRow(
+    title: String,
+    item: DataStoreItem<T>,
+    default: T,
+    range: ClosedFloatingPointRange<Float>,
+    transform: (Float) -> T,
+    indicator: (T) -> String = { it.toString() },
+    hardRange: ClosedFloatingPointRange<Float> = range,
+    power: Float = 1.0f,
+    subtitle: String? = null,
+    steps: Int = 0,
+) {
+    val (value, setValue) = item
+
+    var virtualValue by remember {
+        mutableFloatStateOf(value.toFloat().let {
+            if (it == Float.POSITIVE_INFINITY || it == Float.NEGATIVE_INFINITY) {
+                it
+            } else {
+                it.pow(1.0f / power)
+            }
+        })
+    }
+    var isTextFieldVisible by remember { mutableStateOf(false) }
+    var hasTextFieldFocusedYet by remember { mutableStateOf(false) }
+    var textFieldValue by remember(value) {
+        val s = value.toString()
+        mutableStateOf(TextFieldValue(s, selection = TextRange(0, s.length)))
+    }
+
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(isTextFieldVisible) {
+        if (isTextFieldVisible) focusRequester.requestFocus()
+    }
+
+    Column {
+        ScreenTitle(title, showBack = false)
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = Typography.Body.MediumMl,
+                modifier = Modifier.padding(16.dp, 0.dp),
+            )
+        }
+        Row(modifier = Modifier.padding(16.dp, 0.dp)) {
+            if (isTextFieldVisible) {
+                val apply = {
+                    if (isTextFieldVisible) {
+                        val number = textFieldValue.text.trim().toFloatOrNull()
+                        val newValue = if (number != null) {
+                            transform(number.coerceIn(hardRange))
+                        } else {
+                            default
+                        }
+
+                        setValue(newValue)
+                        virtualValue = newValue.toFloat().pow(1.0f / power)
+
+                        isTextFieldVisible = false
+                        textFieldValue = TextFieldValue()
+                    }
+                }
+
+                BasicTextField(
+                    value = textFieldValue,
+                    onValueChange = { textFieldValue = it },
+                    modifier = Modifier
+                        .weight(0.33f)
+                        .align(Alignment.CenterVertically)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged {
+                            if (it.isFocused) hasTextFieldFocusedYet = true
+                            else if (!it.isFocused && hasTextFieldFocusedYet) apply()
+                        },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardActions = KeyboardActions(
+                        onDone = { apply() },
+                    ),
+                    singleLine = true,
+                    textStyle = Typography.SmallMl.copy(color = MaterialTheme.colorScheme.onBackground),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                )
+            } else {
+                Text(
+                    text = indicator(value),
+                    modifier = Modifier
+                        .weight(0.33f)
+                        .align(Alignment.CenterVertically)
+                        .clickable {
+                            hasTextFieldFocusedYet = false
+                            isTextFieldVisible = true
+                        },
+                    style = Typography.SmallMl,
+                )
+            }
+            Slider(
+                value = virtualValue,
+                onValueChange = {
+                    virtualValue = it
+                    setValue(transform(it.pow(power)))
+                },
+                valueRange = range.start.pow(1.0f / power) .. range.endInclusive.pow(1.0f / power),
+                enabled = !isTextFieldVisible,
+                modifier = Modifier.weight(1.0f),
+                steps = steps,
+            )
+        }
+    }
+}
+
+/**
+ * [BoyboardSettingSliderRow] bound to a [SettingsKey], mirroring FUTO's
+ * `SettingSlider` (blocking read, the key's own default).
+ */
+@Composable
+fun <T : Number> BoyboardSettingSlider(
+    title: String,
+    setting: SettingsKey<T>,
+    range: ClosedFloatingPointRange<Float>,
+    transform: (Float) -> T,
+    indicator: (T) -> String = { it.toString() },
+    hardRange: ClosedFloatingPointRange<Float> = range,
+    power: Float = 1.0f,
+    subtitle: String? = null,
+    steps: Int = 0,
+) {
+    BoyboardSettingSliderRow(
+        title = title,
+        item = useDataStore(setting, blocking = true),
+        default = setting.default,
+        range = range,
+        transform = transform,
+        indicator = indicator,
+        hardRange = hardRange,
+        power = power,
+        subtitle = subtitle,
+        steps = steps,
+    )
+}
+
+/**
+ * [BoyboardSettingSliderRow] bound to a shared-preferences int, mirroring
+ * FUTO's `SettingSliderSharedPrefsInt`.
+ */
+@Composable
+fun BoyboardSettingSliderSharedPrefsInt(
+    title: String,
+    key: String,
+    default: Int,
+    range: ClosedFloatingPointRange<Float>,
+    transform: (Float) -> Int,
+    indicator: (Int) -> String = { it.toString() },
+    hardRange: ClosedFloatingPointRange<Float> = range,
+    power: Float = 1.0f,
+    subtitle: String? = null,
+    steps: Int = 0,
+) {
+    BoyboardSettingSliderRow(
+        title = title,
+        item = useSharedPrefsInt(key, default),
+        default = default,
+        range = range,
+        transform = transform,
+        indicator = indicator,
+        hardRange = hardRange,
+        power = power,
+        subtitle = subtitle,
+        steps = steps,
     )
 }
