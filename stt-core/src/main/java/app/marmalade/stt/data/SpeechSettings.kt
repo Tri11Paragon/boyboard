@@ -54,6 +54,12 @@ import kotlinx.coroutines.flow.map
  *   frees the engine's memory (about 0.6–4 GB, [SpeedBudget.REFERENCE]) after
  *   each session at the cost of a reload next time; on suits people who
  *   dictate often. A value the user set is kept.
+ * @property lingerMinutes Settings → Keep model after dictation: how long the
+ *   model stays loaded after the last dictation ([WarmHold], #91) before it
+ *   is freed, in minutes; 0 frees it at once. A slider up to
+ *   [MAX_LINGER_MINUTES], default [DEFAULT_LINGER_MINUTES] (boyboard: #91's
+ *   fixed five minutes became one, then this). With [keepModelLoaded] on the
+ *   model is never freed and this is not consulted.
  * @property selectedEngineId the engine the user picked on the Engines tab;
  *   null until they pick one. What runs is [activeEngine].
  * @property developerEngines show the developer engines (#13) on the Engines
@@ -97,6 +103,7 @@ data class SpeechPrefs(
     val patience: Patience = Patience.NORMAL,
     val endWords: List<String> = EndWords.DEFAULT,
     val keepModelLoaded: Boolean = false,
+    val lingerMinutes: Int = DEFAULT_LINGER_MINUTES,
     val selectedEngineId: String? = null,
     val developerEngines: Boolean = false,
     val recognitionLanguage: String = AUTO,
@@ -348,6 +355,13 @@ data class SpeechPrefs(
         /** The stored end words (one per line), normalised; the default when none are stored. */
         fun endWordsFrom(stored: String?): List<String> =
             stored?.let { EndWords.normalize(it.lines()) }?.takeIf { it.isNotEmpty() } ?: EndWords.DEFAULT
+
+        /** Settings → Keep model after dictation: the slider's range, in minutes (#91). */
+        const val MIN_LINGER_MINUTES = 0
+        const val MAX_LINGER_MINUTES = 15
+
+        /** The default warm hold: a minute (#91's fixed five, boyboard 2026-12-19). */
+        const val DEFAULT_LINGER_MINUTES = 1
     }
 }
 
@@ -366,6 +380,8 @@ class SpeechSettings constructor(
             patience = SpeechPrefs.patienceFrom(p[PATIENCE]),
             endWords = SpeechPrefs.endWordsFrom(p[END_WORDS]),
             keepModelLoaded = p[KEEP_MODEL_LOADED] ?: false,
+            lingerMinutes = (p[LINGER_MINUTES] ?: SpeechPrefs.DEFAULT_LINGER_MINUTES)
+                .coerceIn(SpeechPrefs.MIN_LINGER_MINUTES, SpeechPrefs.MAX_LINGER_MINUTES),
             selectedEngineId = p[SELECTED_ENGINE],
             developerEngines = p[DEVELOPER_ENGINES] ?: false,
             recognitionLanguage = p[RECOGNITION_LANGUAGE] ?: SpeechPrefs.AUTO,
@@ -419,6 +435,13 @@ class SpeechSettings constructor(
 
     suspend fun setKeepModelLoaded(on: Boolean) {
         dataStore.edit { it[KEEP_MODEL_LOADED] = on }
+    }
+
+    /** [minutes], clamped to [SpeechPrefs.MIN_LINGER_MINUTES]..[SpeechPrefs.MAX_LINGER_MINUTES]. */
+    suspend fun setLingerMinutes(minutes: Int) {
+        dataStore.edit {
+            it[LINGER_MINUTES] = minutes.coerceIn(SpeechPrefs.MIN_LINGER_MINUTES, SpeechPrefs.MAX_LINGER_MINUTES)
+        }
     }
 
     /** Run [engineId] from the next session on. */
@@ -539,5 +562,6 @@ class SpeechSettings constructor(
         val PATIENCE = stringPreferencesKey("speech_smart_turn_patience")
         val END_WORDS = stringPreferencesKey("speech_end_words")
         val KEEP_MODEL_LOADED = booleanPreferencesKey("speech_keep_model_loaded")
+        val LINGER_MINUTES = intPreferencesKey("speech_linger_minutes")
     }
 }

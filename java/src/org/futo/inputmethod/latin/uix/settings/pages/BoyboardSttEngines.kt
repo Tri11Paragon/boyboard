@@ -6,17 +6,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -24,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.marmalade.stt.data.SpeechPrefs
 import app.marmalade.stt.install.InstallState
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
@@ -35,6 +40,7 @@ import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.voiceinput.shared.BoyboardSpeech
+import kotlin.math.roundToInt
 
 /**
  * Boyboard — the Speech engine settings sub-page of FUTO's Voice input
@@ -56,7 +62,9 @@ import org.futo.voiceinput.shared.BoyboardSpeech
  * ("In use"), a Use button to switch between installed engines, and Delete
  * (with confirmation) to free a model's files. "Keep engine ready" is the
  * engine's keepModelLoaded setting: hold the model in memory between
- * dictations for faster starts, at the cost of memory.
+ * dictations for faster starts, at the cost of memory. "Keep model after
+ * dictation" slides the warm hold (#91): how long the model stays loaded
+ * after the last dictation, from freeing it at once up to 15 minutes.
  *
  * The rows are FUTO's own settings components (SettingItem / SettingToggleRaw)
  * so the page reads like the rest of the settings — same 20sp row titles,
@@ -117,6 +125,11 @@ val BoyboardSpeechEngineMenu = UserSettingsMenu(
             name = R.string.voice_input_settings_keep_ready,
         ) {
             BoyboardKeepReadyRow()
+        },
+        UserSetting(
+            name = R.string.voice_input_settings_linger,
+        ) {
+            BoyboardLingerRow()
         },
     )
 )
@@ -305,4 +318,60 @@ private fun BoyboardKeepReadyRow() {
             }
         },
     )
+}
+
+/** Settings → Keep model after dictation: SpeechPrefs.lingerMinutes (the warm hold, #91). */
+@Composable
+private fun BoyboardLingerRow() {
+    if (!BoyboardSpeech.isInitialized()) return
+    val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
+    val prefs = prefsState ?: return
+    val scope = rememberCoroutineScope()
+    BoyboardLingerSlider(
+        minutes = prefs.lingerMinutes,
+        onFinished = { value -> scope.launch { BoyboardSpeech.settings.setLingerMinutes(value) } },
+    )
+}
+
+/**
+ * The warm hold's length, in minutes (#91): dragged locally and saved when the
+ * user lets go, so a drag saves once and a slider never moved keeps the stored
+ * value — the pause length slider's shape. 0 frees the model at once; "Keep
+ * engine ready" keeps it in memory indefinitely instead, which is why the
+ * slider stops at [SpeechPrefs.MAX_LINGER_MINUTES].
+ */
+@Composable
+private fun BoyboardLingerSlider(minutes: Int, onFinished: (Int) -> Unit) {
+    var dragged by remember(minutes) { mutableIntStateOf(minutes) }
+    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.voice_input_settings_linger),
+                style = Typography.Heading.RegularMl,
+                modifier = Modifier.weight(1f),
+            )
+            val label = if (dragged == SpeechPrefs.MIN_LINGER_MINUTES)
+                stringResource(R.string.voice_input_settings_linger_now)
+            else
+                stringResource(R.string.voice_input_settings_linger_value, dragged)
+            Text(
+                label,
+                style = Typography.SmallMl,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = dragged.toFloat(),
+            onValueChange = { dragged = it.roundToInt() },
+            onValueChangeFinished = { onFinished(dragged) },
+            valueRange = SpeechPrefs.MIN_LINGER_MINUTES.toFloat()..SpeechPrefs.MAX_LINGER_MINUTES.toFloat(),
+            // Whole-minute stops across 0…15.
+            steps = SpeechPrefs.MAX_LINGER_MINUTES - SpeechPrefs.MIN_LINGER_MINUTES - 1,
+        )
+        Text(
+            stringResource(R.string.voice_input_settings_linger_desc),
+            style = Typography.SmallMl,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

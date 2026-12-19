@@ -85,6 +85,25 @@ class SpeechEngineManager constructor(
         SpeechPrefs().choice()
     }
 
+    // The warm hold's length (Settings → Keep model after dictation, #91),
+    // kept current from DataStore like choice: releaseLater() reads it
+    // synchronously when a session or a hold ends, and EngineHolds takes a
+    // plain function, not a suspending one.
+    private val lingerMinutes: StateFlow<Int> = settings.prefs
+        .map { it.lingerMinutes }
+        .catch { e ->
+            Log.w(TAG, "Couldn't read the speech settings", e)
+            emit(SpeechPrefs.DEFAULT_LINGER_MINUTES)
+        }
+        .stateIn(scope, SharingStarted.Eagerly, initialLingerMinutes())
+
+    private fun initialLingerMinutes(): Int = try {
+        runBlocking { settings.current() }.lingerMinutes
+    } catch (e: IOException) {
+        Log.w(TAG, "Couldn't read the speech settings", e)
+        SpeechPrefs.DEFAULT_LINGER_MINUTES
+    }
+
     /** The engine that runs now. Updates when the user picks another or hides developer engines. */
     val activeEngine: StateFlow<SttEngineDescriptor> = choice
         .map { it.descriptor }
@@ -101,7 +120,7 @@ class SpeechEngineManager constructor(
         keepLoaded = { settings.current().keepModelLoaded },
         activeEngine = ::engineOrNull,
         builtEngine = { synchronized(this) { engine } },
-        lingerMs = { WarmHold.lingerMs(totalMemBytes) },
+        lingerMs = { WarmHold.lingerMs(lingerMinutes.value) },
     )
 
     init {

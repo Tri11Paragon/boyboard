@@ -7,6 +7,7 @@ import android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
 import android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
 import android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE
 import android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+import app.marmalade.stt.data.SpeechPrefs
 import app.marmalade.stt.install.SttEngineCatalog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -417,14 +418,16 @@ class EngineHoldsTest {
     }
 
     @Test
-    fun `the warm hold is for phones of 6 GB and more, and only memory pressure ends it early`() {
-        val gib = 1024L * 1024 * 1024
-        assertEquals(WarmHold.LINGER_MS, WarmHold.lingerMs(5_876_191_232L)) // a Pixel 6a's totalMem (6 GB)
-        assertEquals(WarmHold.LINGER_MS, WarmHold.lingerMs(7_600_000_000L)) // an 8 GB phone
-        assertEquals(0L, WarmHold.lingerMs(3_800_000_000L)) // a 4 GB phone
-        assertEquals(0L, WarmHold.lingerMs(5 * gib - 1))
-        assertEquals(0L, WarmHold.lingerMs(null))
-        assertEquals(5 * 60_000L, WarmHold.LINGER_MS)
+    fun `the warm hold lasts as long as the user chose, and pressure still frees it at once`() {
+        // #91's fixed five minutes, gated on 6 GB of RAM, became the user's
+        // choice (Settings → Keep model after dictation, boyboard 2026-12-19):
+        // minutes to milliseconds, no device gate. The trim levels below are
+        // the safety net small phones and the slider's 0 lean on.
+        assertEquals(0L, WarmHold.lingerMs(SpeechPrefs.MIN_LINGER_MINUTES))
+        assertEquals(WarmHold.LINGER_MS, WarmHold.lingerMs(SpeechPrefs.DEFAULT_LINGER_MINUTES))
+        assertEquals(60_000L, WarmHold.LINGER_MS) // boyboard: one minute (#91 had five)
+        assertEquals(5 * 60_000L, WarmHold.lingerMs(5))
+        assertEquals(15 * 60_000L, WarmHold.lingerMs(SpeechPrefs.MAX_LINGER_MINUTES))
 
         @Suppress("DEPRECATION")
         val pressure = listOf(TRIM_MEMORY_RUNNING_LOW, TRIM_MEMORY_RUNNING_CRITICAL, TRIM_MEMORY_MODERATE, TRIM_MEMORY_COMPLETE)

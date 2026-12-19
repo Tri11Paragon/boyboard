@@ -2,6 +2,7 @@ package app.marmalade.stt.speech
 
 import android.content.ComponentCallbacks2
 import android.util.Log
+import app.marmalade.stt.data.SpeechPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,10 +37,11 @@ class EngineHold internal constructor(private val onClose: () -> Unit) : AutoClo
  * ([routedSessionEnded]): the user's keyboard finds its engine ready again,
  * and a language app asking again soon finds its own still warm.
  *
- * The warm hold (#91, Max 2026-10-22): where [lingerMs] gives a time (phones
- * with 6 GB or more, [WarmHold]), "frees" above means "frees once that long
- * has passed with no session and no hold", so the next keyboard or popup
- * open within it skips the model load (Ultra: 2.6-2.8 s on a Pixel 6a). Only
+ * The warm hold (#91, Max 2026-10-22): where [lingerMs] gives a time (the
+ * user's choice, Settings → Keep model after dictation, [WarmHold]), "frees"
+ * above means "frees once that long has passed with no session and no hold",
+ * so the next keyboard or popup open within it skips the model load (Ultra:
+ * 2.6-2.8 s on a Pixel 6a). Only
  * the model stays: no mic, service or wake lock. A session or hold starting
  * cancels the pending release; [trimMemory] under memory pressure frees the
  * model at once. The wait counts while the phone is awake: asleep, nothing
@@ -223,21 +225,25 @@ internal class EngineHolds(
  * Parakeet Ultra 858 MB against 180 MB freed, 110M 315 MB, Whisper turbo
  * 1.18 GB) and no CPU; its gain is the load on the next open within it
  * (`docs/benchmarks/2026-10-speed-audit.md` §8).
+ *
+ * Boyboard (2026-12-19): the length is the user's — Settings → Keep model
+ * after dictation ([SpeechPrefs.lingerMinutes]) slides it from 0 (free at
+ * once) to 15 minutes, default one. The default came from #91's fixed five
+ * shortened to a minute: after a minute without dictation the next use
+ * counts as a fresh request, and 858 MB for Ultra freed a minute sooner
+ * (and less pressure that gets the keyboard process killed, which would
+ * cold-load anyway) outweighs the ~2.6-2.8 s reload in the over-a-minute-gap
+ * case; EarlyMic still buffers the opening words during that load (#78).
+ * #91's 6 GB gate is retired with the fixed length: the choice applies to
+ * every phone, [EngineHolds.trimMemory] still frees under pressure, and a
+ * small phone can pick 0.
  */
 internal object WarmHold {
-    const val LINGER_MS = 5 * 60_000L
+    /** The default hold in milliseconds: [SpeechPrefs.DEFAULT_LINGER_MINUTES] minutes. */
+    const val LINGER_MS = SpeechPrefs.DEFAULT_LINGER_MINUTES * 60_000L
 
-    /**
-     * `ActivityManager.MemoryInfo.totalMem` of the smallest phone that gets
-     * the hold. Phones report a little under their nominal size (Pixel 6a,
-     * 6 GB: 5.47 GiB; 4 GB phones about 3.6-3.8), so 5 GiB splits 6 GB
-     * phones from 4 GB ones.
-     */
-    const val MIN_TOTAL_MEM_BYTES = 5L * 1024 * 1024 * 1024
-
-    /** How long a model stays after its last use on a phone with [totalMemBytes] (null: unknown, no hold). */
-    fun lingerMs(totalMemBytes: Long?): Long =
-        if (totalMemBytes != null && totalMemBytes >= MIN_TOTAL_MEM_BYTES) LINGER_MS else 0L
+    /** How long a model stays after its last use when the user chose [minutes] (#91). */
+    fun lingerMs(minutes: Int): Long = minutes * 60_000L
 
     /**
      * Whether `onTrimMemory(level)` frees a warm-held model: when memory is

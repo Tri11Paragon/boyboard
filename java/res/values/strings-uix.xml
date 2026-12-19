@@ -623,6 +623,10 @@
     <string name="voice_input_settings_cancel">Cancel</string>
     <string name="voice_input_settings_keep_ready">Keep engine ready</string>
     <string name="voice_input_settings_keep_ready_desc">Starts listening faster. Worth turning on if you dictate often. Uses more memory while the keyboard is open.</string>
+    <string name="voice_input_settings_linger">Keep model after dictation</string>
+    <string name="voice_input_settings_linger_desc">How long the speech model stays loaded after you stop dictating, so starting again is instant. 0 frees its memory right away. \"Keep engine ready\" above keeps it in memory indefinitely instead.</string>
+    <string name="voice_input_settings_linger_now">Immediately</string>
+    <string name="voice_input_settings_linger_value">%1$d min</string>
     <string name="voice_input_settings_end_title">End of speech</string>
     <string name="voice_input_settings_end_desc">How dictation knows you are finished speaking.</string>
     <string name="voice_input_settings_end_row">End dictation</string>
