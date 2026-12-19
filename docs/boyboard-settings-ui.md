@@ -1,6 +1,8 @@
 # Boyboard settings UI — owned component layer (soft fork)
 
-**Status:** Decision (2026-12-19). Shared component layer + voice-input pilot to be implemented next.
+**Status:** Decision (2026-12-19), implemented for the pilot: shared component layer
+(`uix/settings/boyboard/BoyboardComponents.kt`) + voice-input pages repointed. Expansion to the other
+settings pages is pending the maintainer's feel test.
 
 **Audience:** the agent (or agents) maintaining this fork. The human maintainer deliberately does not
 read or write this Android UI code; every change here is agent work, and this document is the contract
@@ -85,8 +87,12 @@ When merging `origin/master`:
 
 ## Rollout
 
-1. Shared Boyboard component layer (new file) + the row spec above.
-2. Pilot: voice-input pages → build, install, maintainer judges by feel.
-3. Expand to FUTO's pages as desired.
+1. **Done (2026-12-19):** shared component layer — `BoyboardRow`, `BoyboardToggleRow`,
+   `BoyboardSliderRow` in `uix/settings/boyboard/BoyboardComponents.kt`.
+2. **Done (2026-12-19):** pilot — `BoyboardSpeechSettings.kt` and `BoyboardSttEngines.kt` repointed;
+   the private per-page duplicates (`BoyboardSettingRow`, `BoyboardSwitchRow`, `BoyboardPauseSlider`,
+   `BoyboardLingerSlider`) are gone. Awaiting the maintainer's feel test on the installed build.
+3. Pending: expand to FUTO's pages (starting with `VoiceInput.kt`, whose icon-less nav rows carry the
+   same 80 dp gutter) as desired.
 4. This document plus the runbook is the maintenance contract. Update it whenever the design or the
    merge process changes.

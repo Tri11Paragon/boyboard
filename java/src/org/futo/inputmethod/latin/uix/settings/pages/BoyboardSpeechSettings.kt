@@ -17,13 +17,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,8 +44,9 @@ import app.marmalade.stt.textproc.TextProcConfig
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
-import org.futo.inputmethod.latin.uix.settings.SettingItem
-import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardSliderRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardToggleRow
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
@@ -72,9 +71,10 @@ import kotlin.math.roundToInt
  * ([BoyboardSpeech.settings] / [BoyboardSpeech.textProcSettings], the same
  * DataStore-backed stores SpeechEngineManager and the text pipelines read), so
  * a change here takes effect on the next dictation — no FUTO-side mirror of the
- * values. The rows are FUTO's own settings components (SettingItem /
- * SettingToggleRaw) so the pages read like the rest of the settings and inherit
- * the framework's styling; only the bindings are Boyboard-specific.
+ * values. The rows are Boyboard's own compact components (BoyboardRow /
+ * BoyboardToggleRow / BoyboardSliderRow, uix/settings/boyboard) — FUTO's
+ * SettingItem reserves an 80 dp icon gutter these pages don't need; see
+ * docs/boyboard-settings-ui.md for the decision record. Bindings unchanged.
  *
  * End of speech exposes the voice-keyboard end modes only
  * ([SpeechPrefs.KEYBOARD_ENDS]); Marmalade's "Other apps" choice belongs to
@@ -167,10 +167,11 @@ private fun BoyboardEndModeRow() {
     val scope = rememberCoroutineScope()
 
     var choosingEnd by rememberSaveable { mutableStateOf(false) }
-    BoyboardSettingRow(
-        label = stringResource(R.string.voice_input_settings_end_row),
-        supporting = stringResource(prefs.keyboardEnd.labelRes()),
-    ) { choosingEnd = true }
+    BoyboardRow(
+        title = stringResource(R.string.voice_input_settings_end_row),
+        subtitle = stringResource(prefs.keyboardEnd.labelRes()),
+        onClick = { choosingEnd = true },
+    )
     if (choosingEnd) {
         BoyboardChoiceDialog(
             title = stringResource(R.string.voice_input_settings_end_title),
@@ -187,14 +188,27 @@ private fun BoyboardEndModeRow() {
     }
 }
 
+/**
+ * Pause length: how long a pause must be to end a sentence. The drag-local
+ * value and save-on-release live in [BoyboardSliderRow]; 0.1 s stops between
+ * the ends of the range (0.3 … 1.5).
+ */
 @Composable
 private fun BoyboardPauseLengthRow() {
     if (!BoyboardSpeech.isInitialized()) return
     val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
     val prefs = prefsState ?: return
     val scope = rememberCoroutineScope()
-    BoyboardPauseSlider(
-        seconds = prefs.minSilenceSeconds,
+    BoyboardSliderRow(
+        title = stringResource(R.string.voice_input_settings_pause_length),
+        description = stringResource(R.string.voice_input_settings_pause_length_desc),
+        valueRange = SessionOptions.MIN_SILENCE_RANGE_START..SessionOptions.MIN_SILENCE_RANGE_END,
+        steps = ((SessionOptions.MIN_SILENCE_RANGE_END - SessionOptions.MIN_SILENCE_RANGE_START) * 10f)
+            .roundToInt() - 1,
+        initialValue = prefs.minSilenceSeconds,
+        valueText = { shown ->
+            stringResource(R.string.voice_input_settings_pause_value, (shown * 10f).roundToInt() / 10f)
+        },
         onFinished = { value -> scope.launch { BoyboardSpeech.settings.setMinSilenceSeconds(value) } },
     )
 }
@@ -209,10 +223,11 @@ private fun BoyboardPatienceRow() {
     if (prefs.keyboardEnd != EndOfDictation.SMART_TURN) return
     val scope = rememberCoroutineScope()
     var choosingPatience by rememberSaveable { mutableStateOf(false) }
-    BoyboardSettingRow(
-        label = stringResource(R.string.voice_input_settings_patience),
-        supporting = stringResource(prefs.patience.descriptionRes()),
-    ) { choosingPatience = true }
+    BoyboardRow(
+        title = stringResource(R.string.voice_input_settings_patience),
+        subtitle = stringResource(prefs.patience.descriptionRes()),
+        onClick = { choosingPatience = true },
+    )
     if (choosingPatience) {
         BoyboardChoiceDialog(
             title = stringResource(R.string.voice_input_settings_patience),
@@ -270,46 +285,6 @@ private fun Patience.descriptionRes(): Int = when (this) {
     Patience.QUICK -> R.string.voice_input_settings_patience_quick_desc
     Patience.NORMAL -> R.string.voice_input_settings_patience_normal_desc
     Patience.RELAXED -> R.string.voice_input_settings_patience_relaxed_desc
-}
-
-/**
- * Pause length: how long a pause must be to end a sentence. The dragged value
- * is kept locally and saved when the user lets go, so a drag saves once and
- * someone who never moves it keeps the stored/default value. Styled with
- * FUTO's type scale so it sits with the native rows above and below it.
- */
-@Composable
-private fun BoyboardPauseSlider(seconds: Float, onFinished: (Float) -> Unit) {
-    var dragged by remember(seconds) { mutableFloatStateOf(seconds) }
-    val shown = (dragged * 10f).roundToInt() / 10f
-    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.voice_input_settings_pause_length),
-                style = Typography.Heading.RegularMl,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                stringResource(R.string.voice_input_settings_pause_value, shown),
-                style = Typography.SmallMl,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Slider(
-            value = dragged,
-            onValueChange = { dragged = it },
-            onValueChangeFinished = { onFinished(dragged) },
-            valueRange = SessionOptions.MIN_SILENCE_RANGE_START..SessionOptions.MIN_SILENCE_RANGE_END,
-            // 0.1 s stops between the ends of the range (0.3 … 1.5).
-            steps = ((SessionOptions.MIN_SILENCE_RANGE_END - SessionOptions.MIN_SILENCE_RANGE_START) * 10f)
-                .roundToInt() - 1,
-        )
-        Text(
-            stringResource(R.string.voice_input_settings_pause_length_desc),
-            style = Typography.SmallMl,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }
 
 /**
@@ -421,9 +396,9 @@ val BoyboardCleanupMenu = UserSettingsMenu(
 )
 
 /**
- * One cleanup switch as FUTO's native toggle row, bound to the :textproc
- * config Flow. English-only rules are greyed out with an "English only" note
- * while the cleanup language is not English; [extraEnabled] adds a further
+ * One cleanup switch as a Boyboard toggle row, bound to the :textproc config
+ * Flow. English-only rules are greyed out with an "English only" note while
+ * the cleanup language is not English; [extraEnabled] adds a further
  * dependency (Punctuation words needs Voice commands). Capitalize is not
  * English-gated ([englishOnly] = false).
  */
@@ -441,46 +416,16 @@ private fun BoyboardCleanupSwitch(
     val config = configState ?: return
     val english = config.isEnglish
     val scope = rememberCoroutineScope()
-    BoyboardSwitchRow(
+    BoyboardToggleRow(
         title = stringResource(titleRes),
-        supporting = if (!englishOnly || english) stringResource(descRes)
+        subtitle = if (!englishOnly || english) stringResource(descRes)
             else stringResource(R.string.voice_input_settings_cleanup_english_only),
         checked = checkedOf(config),
         enabled = (!englishOnly || english) && extraEnabled(config),
     ) { on -> scope.launch { setTo(on) } }
 }
 
-/** A cleanup switch as FUTO's native toggle row (greyed out while disabled). */
-@Composable
-private fun BoyboardSwitchRow(
-    title: String,
-    supporting: String,
-    checked: Boolean,
-    enabled: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    SettingToggleRaw(
-        title = title,
-        enabled = checked,
-        subtitle = supporting,
-        disabled = !enabled,
-        setValue = onChange,
-    )
-}
-
 // ---------------------------------------------------------------- Shared bits
-
-/** A settings row: title over a supporting line, whole row clickable. */
-@Composable
-private fun BoyboardSettingRow(label: String, supporting: String, onClick: () -> Unit) {
-    SettingItem(
-        title = label,
-        subtitle = supporting,
-        onClick = onClick,
-    ) {
-        // No trailing control; the current value is the supporting line.
-    }
-}
 
 /** Single choice with a description under each option; tapping one saves and closes. */
 @Composable

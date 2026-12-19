@@ -12,15 +12,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -33,8 +30,9 @@ import app.marmalade.stt.install.InstallState
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
-import org.futo.inputmethod.latin.uix.settings.SettingItem
-import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardSliderRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardToggleRow
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
@@ -66,10 +64,11 @@ import kotlin.math.roundToInt
  * dictation" slides the warm hold (#91): how long the model stays loaded
  * after the last dictation, from freeing it at once up to 15 minutes.
  *
- * The rows are FUTO's own settings components (SettingItem / SettingToggleRaw)
- * so the page reads like the rest of the settings — same 20sp row titles,
- * same row height and icon gutter — and picks up the framework's future
- * styling changes for free. Bindings are unchanged: BoyboardSpeech.installer
+ * The rows are Boyboard's own compact components (BoyboardRow /
+ * BoyboardToggleRow / BoyboardSliderRow, uix/settings/boyboard) — FUTO's
+ * SettingItem reserves an 80 dp icon gutter these pages don't need; see
+ * docs/boyboard-settings-ui.md for the decision record. Bindings are
+ * unchanged: BoyboardSpeech.installer
  * (InstallState StateFlow, uninstall), BoyboardSpeech.downloads (start),
  * BoyboardSpeech.settings (prefs Flow + setters), and BoyboardSpeech.manager()
  * .activeEngine — the same StateFlow SpeechEngineManager resolves its engine
@@ -152,7 +151,7 @@ internal fun BoyboardSttEngineRow(
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
 
     val s = state
-    // Compute the download progress body up front and hand SettingItem a plain
+    // Compute the download progress body up front and hand BoyboardRow a plain
     // reference. A lambda literal sitting as the last expression of the
     // subcontent argument — right after the stringResource(...) call — is
     // mis-parsed as that call's trailing lambda, so the lambda goes through a
@@ -182,10 +181,10 @@ internal fun BoyboardSttEngineRow(
             }
             content
         } else null
-    SettingItem(
+    BoyboardRow(
         title = displayName,
         // While downloading, the row body shows live progress in place of the
-        // size/language detail (SettingItem shows subtitle or subcontent, not
+        // size/language detail (BoyboardRow shows subtitle or subcontent, not
         // both).
         subtitle = if (s !is InstallState.Downloading) detail else null,
         subcontent = downloadSubcontent,
@@ -307,71 +306,49 @@ private fun BoyboardKeepReadyRow() {
     val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
     val checked = prefsState?.keepModelLoaded ?: return
     val scope = rememberCoroutineScope()
-    SettingToggleRaw(
+    BoyboardToggleRow(
         title = stringResource(R.string.voice_input_settings_keep_ready),
-        enabled = checked,
+        checked = checked,
         subtitle = stringResource(R.string.voice_input_settings_keep_ready_desc),
-        setValue = { on ->
-            scope.launch {
-                runCatching { BoyboardSpeech.settings.setKeepModelLoaded(on) }
-                    .onFailure { Log.w(TAG, "Keep-engine-ready setting failed", it) }
-            }
-        },
-    )
+    ) { on ->
+        scope.launch {
+            runCatching { BoyboardSpeech.settings.setKeepModelLoaded(on) }
+                .onFailure { Log.w(TAG, "Keep-engine-ready setting failed", it) }
+        }
+    }
 }
 
-/** Settings → Keep model after dictation: SpeechPrefs.lingerMinutes (the warm hold, #91). */
+/**
+ * Settings → Keep model after dictation: SpeechPrefs.lingerMinutes (the warm
+ * hold, #91), in minutes. The drag-local value and save-on-release live in
+ * [BoyboardSliderRow]. 0 frees the model at once; "Keep engine ready" keeps it
+ * in memory indefinitely instead, which is why the slider stops at
+ * [SpeechPrefs.MAX_LINGER_MINUTES].
+ */
 @Composable
 private fun BoyboardLingerRow() {
     if (!BoyboardSpeech.isInitialized()) return
     val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
     val prefs = prefsState ?: return
     val scope = rememberCoroutineScope()
-    BoyboardLingerSlider(
-        minutes = prefs.lingerMinutes,
-        onFinished = { value -> scope.launch { BoyboardSpeech.settings.setLingerMinutes(value) } },
-    )
-}
-
-/**
- * The warm hold's length, in minutes (#91): dragged locally and saved when the
- * user lets go, so a drag saves once and a slider never moved keeps the stored
- * value — the pause length slider's shape. 0 frees the model at once; "Keep
- * engine ready" keeps it in memory indefinitely instead, which is why the
- * slider stops at [SpeechPrefs.MAX_LINGER_MINUTES].
- */
-@Composable
-private fun BoyboardLingerSlider(minutes: Int, onFinished: (Int) -> Unit) {
-    var dragged by remember(minutes) { mutableIntStateOf(minutes) }
-    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.voice_input_settings_linger),
-                style = Typography.Heading.RegularMl,
-                modifier = Modifier.weight(1f),
-            )
-            val label = if (dragged == SpeechPrefs.MIN_LINGER_MINUTES)
+    BoyboardSliderRow(
+        title = stringResource(R.string.voice_input_settings_linger),
+        description = stringResource(R.string.voice_input_settings_linger_desc),
+        valueRange = SpeechPrefs.MIN_LINGER_MINUTES.toFloat()..SpeechPrefs.MAX_LINGER_MINUTES.toFloat(),
+        // Whole-minute stops across 0…15.
+        steps = SpeechPrefs.MAX_LINGER_MINUTES - SpeechPrefs.MIN_LINGER_MINUTES - 1,
+        initialValue = prefs.lingerMinutes.toFloat(),
+        valueText = { v ->
+            val minutes = v.roundToInt()
+            if (minutes == SpeechPrefs.MIN_LINGER_MINUTES) {
                 stringResource(R.string.voice_input_settings_linger_now)
-            else
-                stringResource(R.string.voice_input_settings_linger_value, dragged)
-            Text(
-                label,
-                style = Typography.SmallMl,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Slider(
-            value = dragged.toFloat(),
-            onValueChange = { dragged = it.roundToInt() },
-            onValueChangeFinished = { onFinished(dragged) },
-            valueRange = SpeechPrefs.MIN_LINGER_MINUTES.toFloat()..SpeechPrefs.MAX_LINGER_MINUTES.toFloat(),
-            // Whole-minute stops across 0…15.
-            steps = SpeechPrefs.MAX_LINGER_MINUTES - SpeechPrefs.MIN_LINGER_MINUTES - 1,
-        )
-        Text(
-            stringResource(R.string.voice_input_settings_linger_desc),
-            style = Typography.SmallMl,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+            } else {
+                stringResource(R.string.voice_input_settings_linger_value, minutes)
+            }
+        },
+        onFinished = { v ->
+            val minutes = v.roundToInt()
+            scope.launch { BoyboardSpeech.settings.setLingerMinutes(minutes) }
+        },
+    )
 }
