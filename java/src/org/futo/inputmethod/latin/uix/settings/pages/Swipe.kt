@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment.Companion.Center
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -95,7 +96,14 @@ private fun RowScope.PreviewSuggestionItem(word: String, isAutocorrect: Boolean)
 
 @Composable
 private fun PreviewSuggestions(word1: String, word2: String, word3: String, isAlt: Boolean) {
-    Row(Modifier.fillMaxWidth().background(
+    // AutoFitText is a Canvas that fills its parent and reports no intrinsic
+    // height, so under the settings list's unbounded height this bar collapses
+    // to nothing and the words get drawn outside it. Give the bar a definite
+    // height — the suggestion line height (scaled by font scale) plus the 4dp
+    // padding on each side — so the preview text always fits inside.
+    val fontScale = LocalDensity.current.fontScale
+    val barHeight = (suggestionStylePrimary.lineHeight.value * fontScale).dp + 8.dp
+    Row(Modifier.fillMaxWidth().height(barHeight).background(
         LocalKeyboardScheme.current.keyboardSurfaceDim, RoundedCornerShape(4.dp)
     ).border(
         Dp.Hairline, LocalKeyboardScheme.current.outline.copy(alpha=0.3f), RoundedCornerShape(4.dp)
