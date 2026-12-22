@@ -880,29 +880,45 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     }
 
     /**
-     * Boyboard: true when [word] is known ONLY to the user history
-     * dictionary (learned from typing) and no other dictionary type knows
-     * it — checked against all locale groups' history dictionaries, with a
-     * lowercase fallback because commits store the typed casing. Powers
-     * the personal-word commit gate in Suggest: purely-personal words are
-     * suggest-and-tap only, and are never corrected away. Two to three
-     * exact-match trie lookups per call — negligible.
+     * Dictionary types that make a main-dictionary-unknown word "personal"
+     * for the commit gate: learned from typing, curated in the personal
+     * dictionary, or a contact name. All are in-memory tries — probing
+     * them is exact-match and negligible.
+     */
+    private static final String[] PERSONAL_SOURCE_DICT_TYPES = new String[] {
+            Dictionary.TYPE_USER_HISTORY,
+            Dictionary.TYPE_USER,
+            Dictionary.TYPE_CONTACTS
+    };
+
+    /**
+     * Boyboard: true when the main dictionary does not vouch for [word]
+     * but one of the user's personal sources does — the learned history
+     * dictionary, the personal dictionary, or contacts. Such words are
+     * special vocabulary (jargon, names, curated entries): they are
+     * suggest-and-tap only and are never corrected away, but personal
+     * sources boosting a MAIN-DICTIONARY word keep normal auto-commit
+     * (frequency adaptation for real words still works). Powers the
+     * personal-word commit gate in Suggest. All lookups are exact-match
+     * probes into in-memory tries — negligible per call.
      */
     @Override
     public boolean isPersonalWord(final String word) {
         if (TextUtils.isEmpty(word)) return false;
-        if (getFrequencyExcludingUserHistory(word) != Dictionary.NOT_A_PROBABILITY) {
+        final String lowerCased = word.toLowerCase();
+        if (getMainDictionaryFrequency(word) != Dictionary.NOT_A_PROBABILITY
+                || getMainDictionaryFrequency(lowerCased) != Dictionary.NOT_A_PROBABILITY) {
             return false;
         }
-        final String lowerCased = word.toLowerCase();
         for (DictionaryGroup dictionaryGroup : mDictionaryGroups) {
-            final ExpandableBinaryDictionary historyDictionary =
-                    dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY);
-            if (historyDictionary == null) continue;
-            if (historyDictionary.getMaxFrequencyOfExactMatches(word) > 0) return true;
-            if (!lowerCased.equals(word)
-                    && historyDictionary.getMaxFrequencyOfExactMatches(lowerCased) > 0) {
-                return true;
+            for (final String dictType : PERSONAL_SOURCE_DICT_TYPES) {
+                final Dictionary dictionary = dictionaryGroup.getDict(dictType);
+                if (dictionary == null) continue;
+                if (dictionary.getMaxFrequencyOfExactMatches(word) > 0) return true;
+                if (!lowerCased.equals(word)
+                        && dictionary.getMaxFrequencyOfExactMatches(lowerCased) > 0) {
+                    return true;
+                }
             }
         }
         return false;
