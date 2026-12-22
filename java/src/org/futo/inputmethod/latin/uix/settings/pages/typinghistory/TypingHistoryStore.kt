@@ -25,9 +25,13 @@ data class TypingHistoryWord(
 /**
  * Data access for the typing history settings page (Boyboard).
  *
- * The learned dictionary is one binary dictionary per locale
- * (`UserHistoryDictionary.<locale>.dict` in filesDir). The page reads
- * and edits it through the same live instances the keyboard uses —
+ * The learned dictionary is one binary dictionary per locale, stored at
+ * `UserHistoryDictionary.<locale>.dict` in filesDir. On this build the
+ * binary dictionary format stores its data as a **directory of record
+ * files** (not a single file) — see `BinaryDictionaryUtils.renameDict`,
+ * which handles both forms — so on-disk entries are matched by NAME
+ * only, never with `isFile`. The page reads and edits the dictionary
+ * through the same live instances the keyboard uses —
  * [PersonalizationHelper] caches them in-process and settings runs in
  * the IME process — so edits take effect for the keyboard immediately.
  *
@@ -48,6 +52,25 @@ object TypingHistoryStore {
      * milliseconds and return immediately.
      */
     private const val WORD_SCAN_TIMEOUT_MS = 10_000L
+
+    /**
+     * Extracts the locale from a learned-dictionary entry name
+     * (`UserHistoryDictionary.<locale>.dict`), or null when the name is
+     * not one. Name-only: the on-disk entry may be a single file OR a
+     * directory of record files (this build's binary format writes the
+     * directory form). The `.dict` suffix is required so transient
+     * migration artifacts (`.dict.migrate`, `.dict.migrating`) never
+     * appear as languages on the page.
+     */
+    fun dictLocaleFromName(fileName: String): Locale? {
+        if (!fileName.startsWith(DICT_FILE_PREFIX)) return null
+        if (!fileName.endsWith(DICT_FILE_SUFFIX)) return null
+        val localeTag = fileName
+            .removePrefix(DICT_FILE_PREFIX)
+            .removeSuffix(DICT_FILE_SUFFIX)
+        if (localeTag.isEmpty()) return null
+        return Locale.forLanguageTag(localeTag.replace('_', '-'))
+    }
 
     /**
      * Locales that have a learned dictionary on disk, sorted by tag.
@@ -71,13 +94,10 @@ object TypingHistoryStore {
             Log.d(TAG, "listLocales: filesDir=${filesDir.absolutePath} (${allFiles.size} entries): " +
                     allFiles.joinToString(", ") { it.name + "/" + it.length() })
         }
-        val locales = allFiles.mapNotNull { file ->
-            if (!file.isFile || !file.name.startsWith(DICT_FILE_PREFIX)) return@mapNotNull null
-            val localeTag = file.name
-                .removePrefix(DICT_FILE_PREFIX)
-                .removeSuffix(DICT_FILE_SUFFIX)
-            if (localeTag.isEmpty()) null else Locale.forLanguageTag(localeTag.replace('_', '-'))
-        }.distinct().sortedBy { it.toString() }
+        // Name-based match only — the entry is frequently a DIRECTORY
+        // (multi-record binary dictionary format), not a regular file.
+        val locales = allFiles.mapNotNull { file -> dictLocaleFromName(file.name) }
+            .distinct().sortedBy { it.toString() }
         Log.d(TAG, "listLocales: found ${locales.size} learned dictionaries: $locales")
         return locales
     }
@@ -100,7 +120,8 @@ object TypingHistoryStore {
                 null
             }
             Log.d(TAG, "loadWords: $locale -> ${expected?.absolutePath} " +
-                    "exists=${expected?.exists()} size=${expected?.length()}")
+                    "exists=${expected?.exists()} isFile=${expected?.isFile} " +
+                    "isDirectory=${expected?.isDirectory}")
         }
         // Generous timeout + explicit null handling: a full scan of a large
         // learned dictionary can take well over the 100ms the syncing API
