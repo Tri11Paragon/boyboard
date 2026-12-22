@@ -34,6 +34,7 @@ import org.futo.inputmethod.latin.common.ComposedData;
 import org.futo.inputmethod.latin.common.Constants;
 import org.futo.inputmethod.latin.common.StringUtils;
 import org.futo.inputmethod.latin.makedict.WordProperty;
+import org.futo.inputmethod.latin.spelling.LearnableWordCheck;
 import org.futo.inputmethod.latin.permissions.PermissionsUtil;
 import org.futo.inputmethod.latin.personalization.UserHistoryDictionary;
 import org.futo.inputmethod.latin.spelling.SpellingSimilarityGuard;
@@ -756,6 +757,23 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                 Log.d("TypingHistory", "addWordToUserHistory: skipped \"" + word
                         + "\" (userHistoryDictionary="
                         + (userHistoryDictionary == null ? "null" : "locale-mismatch") + ")");
+            }
+            return;
+        }
+        // Boyboard: the learned dictionary is a WORD dictionary. Upstream
+        // feeds every buffer-derived token here without validating its shape,
+        // so blank strings (observed on device as a learned " " with a 300+
+        // count) and punctuation runs got counted like vocabulary. Reject
+        // anything with no letter or digit, and log it in debug builds to
+        // catch whichever edit-handling path produces such tokens.
+        if (!LearnableWordCheck.isLearnableWord(word)) {
+            if (BuildConfig.DEBUG) {
+                final StringBuilder codePoints = new StringBuilder();
+                word.codePoints().forEach(cp -> codePoints
+                        .append(Integer.toHexString(cp)).append(' '));
+                Log.d("TypingHistory", "addWordToUserHistory: rejected non-word token ("
+                        + "length=" + word.length()
+                        + " codepoints=" + codePoints + ")");
             }
             return;
         }
