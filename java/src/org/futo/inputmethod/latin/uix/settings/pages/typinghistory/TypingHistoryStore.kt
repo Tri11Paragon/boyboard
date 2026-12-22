@@ -127,6 +127,15 @@ internal class DictionaryKnownChecker(context: Context, locale: Locale) : AutoCl
     private val collection: DictionaryCollection =
         DictionaryFactory.createMainDictionaryFromManager(context, locale)
 
+    /**
+     * False when no main dictionary could be opened for this locale
+     * (empty collection — no assets, no custom dict). Distinguishes "the
+     * word is not in the dictionary" from "we had no dictionary to ask",
+     * which the page must not present as a personal/dictionary split.
+     */
+    val hasDictionary: Boolean
+        get() = collection.isInitialized
+
     fun isKnown(word: String): Boolean =
         isDictionaryKnownWord(word) { collection.getFrequency(it) }
 
@@ -272,7 +281,9 @@ object TypingHistoryStore {
         val classified = ArrayList<TypingHistoryWord>(properties.size)
         var personal = 0
         var blankSkipped = 0
+        var dictionaryOpened = false
         DictionaryKnownChecker(context, locale).use { checker ->
+            dictionaryOpened = checker.hasDictionary
             for (prop in properties) {
                 if (prop == null) continue
                 if (!isDisplayableWord(prop.mWord)) {
@@ -308,7 +319,11 @@ object TypingHistoryStore {
             words = classified,
             personalCount = personal,
             dictionaryCount = classified.size - personal,
-            classificationAvailable = classified.size == properties.size,
+            // Direct evidence, not arithmetic: whether the main-dictionary
+            // collection actually opened. (A count-equality proxy broke when
+            // blank entries started being filtered — one hidden entry made a
+            // working classification look unavailable.)
+            classificationAvailable = dictionaryOpened,
             scanTimedOut = false,
         )
     }
@@ -330,14 +345,18 @@ object TypingHistoryStore {
             }
             var personal = 0
             var total = 0
+            var dictionaryOpened = true
             DictionaryKnownChecker(context, locale).use { checker ->
+                dictionaryOpened = checker.hasDictionary
                 for (prop in properties) {
                     if (prop == null || !isDisplayableWord(prop.mWord)) continue
                     total++
                     if (!checker.isKnown(prop.mWord)) personal++
                 }
             }
-            summaries.add(TypingHistoryLocaleSummary(locale, total, personal, true))
+            summaries.add(
+                TypingHistoryLocaleSummary(locale, total, personal, dictionaryOpened)
+            )
         }
         return summaries
     }
