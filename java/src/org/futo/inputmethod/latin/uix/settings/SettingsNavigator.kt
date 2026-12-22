@@ -72,6 +72,7 @@ import org.futo.inputmethod.latin.uix.settings.pages.themes.CustomThemeDialog
 import org.futo.inputmethod.latin.uix.settings.pages.themes.CustomThemeScreen
 import org.futo.inputmethod.latin.uix.settings.pages.themes.DeleteCustomThemeDialog
 import org.futo.inputmethod.latin.uix.settings.pages.themes.ThemeScreen
+import org.futo.inputmethod.latin.uix.settings.pages.typinghistory.TypingHistoryBlockedScreen
 import org.futo.inputmethod.latin.uix.settings.pages.typinghistory.TypingHistoryScreen
 import org.futo.inputmethod.latin.uix.settings.pages.typinghistory.TypingHistoryWordsScreen
 
@@ -182,6 +183,9 @@ fun SettingsNavigator(
             }
             composable("typingHistory") { entry ->
                 TypingHistoryScreen(navController, entry)
+            }
+            composable("typingHistoryBlocked") { entry ->
+                TypingHistoryBlockedScreen(navController, entry)
             }
             composable("advancedparams") { AdvancedParametersScreen(navController) }
             composable("actionEdit") { ActionEditorScreen(navController) }

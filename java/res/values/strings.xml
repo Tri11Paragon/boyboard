@@ -76,10 +76,13 @@
     <string name="typing_history_last_used_unknown">Last used date unknown</string>
     <string name="typing_history_misspelling_hint">Likely misspelling of \"%1$s\"</string>
     <string name="typing_history_remove_word">Forget this word</string>
-    <string name="typing_history_skipped_title">Skipped words</string>
-    <string name="typing_history_skipped_explanation">These words were not learned because they are one letter away from common words — likely misspellings.</string>
-    <string name="typing_history_skipped_none">No skipped words</string>
+    <string name="typing_history_blocklist_title">Blocked words</string>
+    <string name="typing_history_blocklist_count">%1$d words</string>
+    <string name="typing_history_blocklist_explanation">These words were not learned because they are one letter away from common words — likely misspellings. Tap a word to keep it in your personal dictionary anyway; it will be suggested from there.</string>
+    <string name="typing_history_blocklist_none">No blocked words</string>
     <string name="typing_history_skipped_entry">Similar to \"%1$s\" · blocked %2$d×</string>
+    <string name="typing_history_add_to_dictionary">Add to personal dictionary</string>
+    <string name="typing_history_already_in_dictionary">Already in your personal dictionary</string>
     <string name="typing_history_forget_flagged">Forget %1$d flagged words</string>
     <string name="typing_history_forget_flagged_confirm_title">Forget flagged words?</string>
     <string name="typing_history_forget_flagged_confirm_body">Removes these words from the typing history and clears the list. If a word is not a misspelling, add it to your personal dictionary.</string>

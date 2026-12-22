@@ -1,14 +1,19 @@
 package org.futo.inputmethod.latin.uix.settings.pages.typinghistory
 
+import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,8 +29,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -35,12 +42,16 @@ import androidx.navigation.NavHostController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.futo.inputmethod.engine.GlobalIMEMessage
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.toLocale
 import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog
 import org.futo.inputmethod.latin.uix.settings.DataStoreItem
+import org.futo.inputmethod.latin.uix.PersonalWord
+import org.futo.inputmethod.latin.uix.UserDictionaryIO
 import org.futo.inputmethod.latin.uix.settings.Route
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
@@ -53,6 +64,7 @@ import org.futo.inputmethod.latin.uix.settings.useSharedPrefsInt
 import org.futo.inputmethod.latin.uix.theme.Typography
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 /**
  * Typing history — Boyboard's transparency page for the keyboard's
@@ -61,8 +73,9 @@ import java.util.Date
  *
  * The page has three jobs:
  *  1. list the per-locale learned dictionaries and drill into their words;
- *  2. show the words the misspelling gate refused to learn ("skipped
- *     words"), read-only, with a bulk forget action;
+ *  2. link to the blocked-words submenu (words the misspelling gate
+ *     refused to learn), where they can be kept anyway via the personal
+ *     dictionary;
  *  3. offer the destructive clear-all, behind a confirmation.
  *
  * Refresh follows the personal dictionary page: a counter bumped by
@@ -79,12 +92,6 @@ fun TypingHistoryScreen(
     val scope = rememberCoroutineScope()
     val refreshCounter = remember { mutableIntStateOf(0) }
 
-    // The skip log normally lives in the keyboard service; settings can
-    // open before it, so make sure it is loaded before first read.
-    LaunchedEffect(Unit) {
-        TypingHistorySkipLog.init(context.filesDir)
-        refreshCounter.intValue += 1
-    }
     LaunchedEffect(Unit) {
         GlobalIMEMessage.collect {
             refreshCounter.intValue += 1
@@ -102,14 +109,24 @@ fun TypingHistoryScreen(
         }
     }
 
-    // Per-locale totals (total vs personal words) load on a background
-    // thread: the personal count needs the main dictionary for each locale,
-    // which is heavier than the plain directory listing the old code used.
+    // Per-locale totals (total vs personal words) and the blocked-words
+    // count load on a background thread: the personal count needs the main
+    // dictionary for each locale, which is heavier than a directory listing.
     var summaries by remember { mutableStateOf<List<TypingHistoryLocaleSummary>?>(null) }
+    var blockedWords by remember { mutableStateOf<List<TypingHistorySkipLog.SkippedWord>?>(null) }
     LaunchedEffect(refreshCounter.intValue) {
-        summaries = withContext(Dispatchers.IO) { TypingHistoryStore.localeSummaries(context) }
+        val loadedSummaries: List<TypingHistoryLocaleSummary>
+        val loadedBlocked: List<TypingHistorySkipLog.SkippedWord>
+        withContext(Dispatchers.IO) {
+            // The skip log normally lives in the keyboard service; settings
+            // can open before it, so make sure it is loaded before first read.
+            TypingHistorySkipLog.init(context.filesDir)
+            loadedSummaries = TypingHistoryStore.localeSummaries(context)
+            loadedBlocked = TypingHistorySkipLog.getAll()
+        }
+        summaries = loadedSummaries
+        blockedWords = loadedBlocked
     }
-    val skipped = remember(refreshCounter.intValue) { TypingHistorySkipLog.getAll() }
     // Boyboard typing history: the misspelling gate's blocking level. Written
     // to the same SharedPreferences the keyboard reads, so a change here takes
     // effect on the very next committed word (Settings rebuilds SettingsValues
@@ -119,7 +136,6 @@ fun TypingHistoryScreen(
         Settings.TYPING_HISTORY_GATE_SENSITIVITY_BALANCED,
     )
     var showClearDialog by remember { mutableStateOf(false) }
-    var showForgetFlaggedDialog by remember { mutableStateOf(false) }
 
     ScrollableList {
         ScreenTitle(stringResource(R.string.typing_history_title), showBack = true, navController = navController)
@@ -154,6 +170,19 @@ fun TypingHistoryScreen(
             }
         }
 
+        // Blocked words moved to their own submenu (they drowned out the
+        // typing-history content when listed inline here).
+        BoyboardRow(
+            title = stringResource(R.string.typing_history_blocklist_title),
+            subtitle = blockedWords?.let {
+                stringResource(R.string.typing_history_blocklist_count, it.size)
+            },
+            icon = { BoyboardRowIcon(R.drawable.close) },
+            onClick = { navController.navigate("typingHistoryBlocked") },
+        ) {
+            Icon(Icons.Default.ArrowForward, contentDescription = null)
+        }
+
         BoyboardRadioGroup(
             title = stringResource(R.string.typing_history_sensitivity_title),
             options = listOf(
@@ -173,24 +202,6 @@ fun TypingHistoryScreen(
                 { SensitivityDescription(stringResource(R.string.typing_history_sensitivity_strict_desc)) },
             ),
         )
-
-        ScreenTitle(stringResource(R.string.typing_history_skipped_title), showBack = false)
-        if (skipped.isEmpty()) {
-            Tip(stringResource(R.string.typing_history_skipped_none))
-        } else {
-            Tip(stringResource(R.string.typing_history_skipped_explanation))
-            BoyboardRow(
-                title = stringResource(R.string.typing_history_forget_flagged, skipped.size),
-                icon = { BoyboardRowIcon(R.drawable.trash) },
-                onClick = { showForgetFlaggedDialog = true },
-            )
-            skipped.forEach { entry ->
-                BoyboardRow(
-                    title = entry.word,
-                    subtitle = stringResource(R.string.typing_history_skipped_entry, entry.closestMatch, entry.count),
-                )
-            }
-        }
 
         BoyboardRow(
             title = stringResource(R.string.typing_history_clear_all),
@@ -223,29 +234,6 @@ fun TypingHistoryScreen(
         )
     }
 
-    if (showForgetFlaggedDialog) {
-        AlertDialog(
-            onDismissRequest = { showForgetFlaggedDialog = false },
-            title = { Text(stringResource(R.string.typing_history_forget_flagged_confirm_title)) },
-            text = { Text(stringResource(R.string.typing_history_forget_flagged_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showForgetFlaggedDialog = false
-                    scope.launch {
-                        withContext(Dispatchers.IO) { TypingHistoryStore.forgetFlagged(context) }
-                        refreshCounter.intValue += 1
-                    }
-                }) {
-                    Text(stringResource(R.string.user_dict_settings_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForgetFlaggedDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
 }
 
 /**
@@ -382,6 +370,18 @@ fun TypingHistoryWordsScreen(
                     title = entry.word,
                     subtitle = wordSubtitle(entry, skipFlags[entry.word]),
                 ) {
+                    // Keep this word permanently: adds it to the user
+                    // dictionary (the Personal dictionary page's store),
+                    // which survives learned-history decay and clears.
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = stringResource(R.string.typing_history_add_to_dictionary),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { addToPersonalDictionary(context, entry.word, locale) }
+                            .padding(12.dp),
+                    )
                     IconButton(onClick = {
                         TypingHistoryStore.forgetWord(context, locale, entry.word)
                         // Optimistic removal: the dictionary edit is queued on
@@ -415,6 +415,27 @@ private fun SensitivityDescription(text: String) {
     )
 }
 
+/**
+ * Persists [word] in the user dictionary for [locale] — the same store the
+ * Personal dictionary page manages — so the keyboard keeps suggesting it
+ * permanently, independent of the learned dictionary (which decays and can
+ * be cleared). Frequency 250 matches the personal-dictionary page's default.
+ */
+internal fun addToPersonalDictionary(context: Context, word: String, locale: Locale) {
+    UserDictionaryIO(context).put(
+        listOf(
+            PersonalWord(
+                word = word,
+                shortcut = null,
+                locale = locale.toString(),
+                frequency = 250,
+                appId = 0,
+            )
+        ),
+        clear = false,
+    )
+}
+
 @Composable
 private fun wordSubtitle(entry: TypingHistoryWord, flag: TypingHistorySkipLog.SkippedWord?): String {
     val parts = mutableListOf<String>()
@@ -437,4 +458,141 @@ private fun wordSubtitle(entry: TypingHistoryWord, flag: TypingHistorySkipLog.Sk
         parts.add(stringResource(R.string.typing_history_misspelling_hint, flag.closestMatch))
     }
     return parts.joinToString(" · ")
+}
+
+/**
+ * Blocked words — the words the misspelling gate refused to learn — in
+ * their own submenu instead of inline on the typing-history page, where
+ * they drowned out the learned-word content. Tapping a word opens the
+ * personal-dictionary add dialog prefilled with it, so a word the user
+ * actually meant (and the gate misjudged) can be kept permanently; the
+ * trailing icon shows whether it is already kept.
+ */
+@Composable
+fun TypingHistoryBlockedScreen(
+    navController: NavHostController,
+    backStackEntry: NavBackStackEntry,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val refreshCounter = remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        GlobalIMEMessage.collect {
+            refreshCounter.intValue += 1
+        }
+    }
+    DisposableEffect(backStackEntry) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshCounter.intValue += 1
+            }
+        }
+        backStackEntry.lifecycle.addObserver(observer)
+        onDispose {
+            backStackEntry.lifecycle.removeObserver(observer)
+        }
+    }
+
+    var skipped by remember { mutableStateOf<List<TypingHistorySkipLog.SkippedWord>?>(null) }
+    LaunchedEffect(refreshCounter.intValue) {
+        skipped = withContext(Dispatchers.IO) {
+            TypingHistorySkipLog.init(context.filesDir)
+            TypingHistorySkipLog.getAll()
+        }
+    }
+    // Words already kept in the personal dictionary, so their rows show
+    // "already kept" instead of offering a duplicate add.
+    val personalWords = remember(refreshCounter.intValue) {
+        UserDictionaryIO(context).get().map { it.word }.toSet()
+    }
+    var showForgetFlaggedDialog by remember { mutableStateOf(false) }
+
+    ScrollableList {
+        ScreenTitle(
+            stringResource(R.string.typing_history_blocklist_title),
+            showBack = true,
+            navController = navController,
+        )
+        val loadedSkipped = skipped
+        if (loadedSkipped == null) {
+            Tip(stringResource(R.string.typing_history_loading))
+        } else if (loadedSkipped.isEmpty()) {
+            Tip(stringResource(R.string.typing_history_blocklist_none))
+        } else {
+            Tip(stringResource(R.string.typing_history_blocklist_explanation))
+            BoyboardRow(
+                title = stringResource(R.string.typing_history_forget_flagged, loadedSkipped.size),
+                icon = { BoyboardRowIcon(R.drawable.trash) },
+                onClick = { showForgetFlaggedDialog = true },
+            )
+            loadedSkipped.forEach { entry ->
+                val inPersonal = entry.word in personalWords
+                BoyboardRow(
+                    title = entry.word,
+                    subtitle = stringResource(
+                        R.string.typing_history_skipped_entry,
+                        entry.closestMatch,
+                        entry.count,
+                    ),
+                    onClick = {
+                        if (!inPersonal) {
+                            // Prefilled personal-dictionary dialog: the word
+                            // and locale fields are already set; the user can
+                            // add a shortcut before confirming.
+                            navController.navigate(
+                                Route.PersonalDictWord(
+                                    null,
+                                    Json.encodeToString(
+                                        PersonalWord(
+                                            word = entry.word,
+                                            shortcut = null,
+                                            locale = null,
+                                            frequency = 250,
+                                            appId = 0,
+                                        )
+                                    ),
+                                )
+                            )
+                        }
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (inPersonal) R.drawable.check_circle else R.drawable.plus_circle
+                        ),
+                        contentDescription = stringResource(
+                            if (inPersonal) R.string.typing_history_already_in_dictionary
+                            else R.string.typing_history_add_to_dictionary
+                        ),
+                        tint = if (inPersonal) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showForgetFlaggedDialog) {
+        AlertDialog(
+            onDismissRequest = { showForgetFlaggedDialog = false },
+            title = { Text(stringResource(R.string.typing_history_forget_flagged_confirm_title)) },
+            text = { Text(stringResource(R.string.typing_history_forget_flagged_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showForgetFlaggedDialog = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) { TypingHistoryStore.forgetFlagged(context) }
+                        refreshCounter.intValue += 1
+                    }
+                }) {
+                    Text(stringResource(R.string.user_dict_settings_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForgetFlaggedDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 }
