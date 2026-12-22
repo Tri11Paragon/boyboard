@@ -162,7 +162,8 @@ public final class Suggest {
             final WordComposer wordComposer, final int inputStyleIfNotPrediction,
             final boolean isCorrectionEnabled, final int sequenceNumber,
             final Locale locale, final SuggestionResults suggestionResults,
-            final float autoCorrectionThreshold, final boolean numberRowActive
+            final float autoCorrectionThreshold, final boolean numberRowActive,
+            final DictionaryFacilitator dictionaryFacilitator
     ) {
         final String typedWordString = wordComposer.getTypedWord();
         final int trailingSingleQuotesCount =
@@ -206,6 +207,8 @@ public final class Suggest {
         final boolean allowsToBeAutoCorrected =
                 (SHOULD_AUTO_CORRECT_USING_NON_WHITE_LISTED_SUGGESTION || whitelistedWord != null)
                 || (consideredWordIsLongEnough && (sourceDictionaryOfRemovedWord == null));
+        final String firstSuggestionWord = suggestionResults.isEmpty()
+                ? "" : suggestionResults.first().mWord;
         final boolean hasAutoCorrection;
         // If correction is not enabled, we never auto-correct. This is for example for when
         // the setting "Auto-correction" is "off": we still suggest, but we don't auto-correct.
@@ -254,7 +257,17 @@ public final class Suggest {
                 // TODO: we may want to have shortcut-only entries auto-correct in the future.
                 || suggestionResults.first().isKindOf(SuggestedWordInfo.KIND_SHORTCUT)
                 // Don't do it if it looks like a URL (or email address)
-                || StringUtils.lastPartLooksLikeURL(typedWordString)) {
+                || StringUtils.lastPartLooksLikeURL(typedWordString)
+                // Boyboard: the top suggestion is a purely-learned word —
+                // known only to the user history dictionary. Space must
+                // never substitute a personal word on the user's behalf;
+                // personal words are suggest-and-tap (their suggestion-slot
+                // ranking is untouched).
+                || dictionaryFacilitator.isPersonalWord(firstSuggestionWord)
+                // Boyboard: the user typed a purely-personal word (learned,
+                // dictionary-unknown) — that is deliberate input, so never
+                // replace it with a dictionary word either.
+                || dictionaryFacilitator.isPersonalWord(typedWordString)) {
             hasAutoCorrection = false;
         } else {
             final SuggestedWordInfo firstSuggestion = suggestionResults.first();
@@ -339,7 +352,7 @@ public final class Suggest {
         callback.onGetSuggestedWords(
             obtainNonBatchedInputSuggestedWords(wordComposer, inputStyleIfNotPrediction,
                 isCorrectionEnabled, sequenceNumber, locale, suggestionResults, mAutoCorrectionThreshold,
-                    keyboard.mId.mNumberRow)
+                    keyboard.mId.mNumberRow, mDictionaryFacilitator)
         );
     }
 

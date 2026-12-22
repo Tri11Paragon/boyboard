@@ -880,6 +880,35 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     }
 
     /**
+     * Boyboard: true when [word] is known ONLY to the user history
+     * dictionary (learned from typing) and no other dictionary type knows
+     * it — checked against all locale groups' history dictionaries, with a
+     * lowercase fallback because commits store the typed casing. Powers
+     * the personal-word commit gate in Suggest: purely-personal words are
+     * suggest-and-tap only, and are never corrected away. Two to three
+     * exact-match trie lookups per call — negligible.
+     */
+    @Override
+    public boolean isPersonalWord(final String word) {
+        if (TextUtils.isEmpty(word)) return false;
+        if (getFrequencyExcludingUserHistory(word) != Dictionary.NOT_A_PROBABILITY) {
+            return false;
+        }
+        final String lowerCased = word.toLowerCase();
+        for (DictionaryGroup dictionaryGroup : mDictionaryGroups) {
+            final ExpandableBinaryDictionary historyDictionary =
+                    dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY);
+            if (historyDictionary == null) continue;
+            if (historyDictionary.getMaxFrequencyOfExactMatches(word) > 0) return true;
+            if (!lowerCased.equals(word)
+                    && historyDictionary.getMaxFrequencyOfExactMatches(lowerCased) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Boyboard typing history: the maximum frequency of [word] across every
      * dictionary type except the user history dictionary, or
      * {@link Dictionary#NOT_A_PROBABILITY} if the word is unknown to all of

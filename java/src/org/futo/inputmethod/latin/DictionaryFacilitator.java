@@ -175,6 +175,15 @@ public interface DictionaryFacilitator {
             final SettingsValuesForSuggestion settingsValuesForSuggestion, final int sessionId,
             final int inputStyle);
 
+    /**
+     * Boyboard: true when [word] exists ONLY in the user history dictionary
+     * (learned from typing) and no main/other dictionary knows it. Such a
+     * word is personal vocabulary: it must never be auto-committed on
+     * behalf of the user and must never be auto-corrected away to a
+     * dictionary word. Empty strings and dictionary-known words are false.
+     */
+    boolean isPersonalWord(final String word);
+
     boolean isValidSpellingWord(final String word);
 
     boolean isValidSuggestionWord(final String word);
