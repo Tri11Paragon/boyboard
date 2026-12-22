@@ -177,6 +177,16 @@ object TypingHistoryStore {
         if (stored.isBlank()) "\u2423" else stored
 
     /**
+     * Blank stored tokens (empty string / whitespace-only) are dictionary
+     * bookkeeping — the beginning-of-sentence node and pre-guard empty
+     * entries — not learned vocabulary: they can never surface as
+     * suggestions and cannot be deleted individually (the remove API
+     * refuses empty strings). They are therefore excluded from every list
+     * and count the page shows instead of being displayed as junk rows.
+     */
+    fun isDisplayableWord(stored: String): Boolean = stored.isNotBlank()
+
+    /**
      * Extracts the locale from a learned-dictionary entry name
      * (`UserHistoryDictionary.<locale>.dict`), or null when the name is
      * not one. Name-only: the on-disk entry may be a single file OR a
@@ -261,9 +271,14 @@ object TypingHistoryStore {
         }
         val classified = ArrayList<TypingHistoryWord>(properties.size)
         var personal = 0
+        var blankSkipped = 0
         DictionaryKnownChecker(context, locale).use { checker ->
             for (prop in properties) {
                 if (prop == null) continue
+                if (!isDisplayableWord(prop.mWord)) {
+                    blankSkipped++
+                    continue
+                }
                 val info = prop.mProbabilityInfo
                 val timestamp = if (info != null && info.hasHistoricalInfo() && info.mTimestamp > 0) {
                     info.mTimestamp.toLong()
@@ -282,7 +297,8 @@ object TypingHistoryStore {
         }
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "loadWords: $locale has ${properties.size} learned words " +
-                    "(${properties.size - personal} dictionary, $personal personal)")
+                    "(${properties.size - personal} dictionary, $personal personal" +
+                    (if (blankSkipped > 0) ", $blankSkipped blank bookkeeping hidden" else "") + ")")
         }
         classified.sortWith(
             compareByDescending<TypingHistoryWord> { it.lastUsedSeconds ?: 0L }
@@ -313,12 +329,15 @@ object TypingHistoryStore {
                 continue
             }
             var personal = 0
+            var total = 0
             DictionaryKnownChecker(context, locale).use { checker ->
                 for (prop in properties) {
-                    if (prop != null && !checker.isKnown(prop.mWord)) personal++
+                    if (prop == null || !isDisplayableWord(prop.mWord)) continue
+                    total++
+                    if (!checker.isKnown(prop.mWord)) personal++
                 }
             }
-            summaries.add(TypingHistoryLocaleSummary(locale, properties.size, personal, true))
+            summaries.add(TypingHistoryLocaleSummary(locale, total, personal, true))
         }
         return summaries
     }
@@ -343,24 +362,21 @@ object TypingHistoryStore {
         ensureSkipLog(context)
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
         if (word.isBlank()) {
-            val properties = dict.getAllWordProperties(WORD_SCAN_TIMEOUT_MS)
-            if (properties != null) {
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "forgetWord: removing all blank entries (trigger len=${word.length})")
-                }
-                for (prop in properties) {
-                    val stored = prop?.mWord ?: continue
-                    if (stored.isBlank()) {
-                        dict.removeUnigramEntryDynamically(stored)
-                    }
-                }
-            } else {
-                // Scan timed out; fall back to the most plausible bytes so
-                // the tap still does something.
-                dict.removeUnigramEntryDynamically(word)
-                dict.removeUnigramEntryDynamically(" ")
-                dict.removeUnigramEntryDynamically("\u00A0")
+            // On device this fires with len=0: the entry is an EMPTY STRING,
+            // and BinaryDictionary.removeUnigramEntry refuses empty strings
+            // (TextUtils.isEmpty guard) — it cannot be deleted individually.
+            // It is dictionary bookkeeping (the beginning-of-sentence node
+            // and/or an empty entry written before the non-word token guard
+            // existed), not learned vocabulary: it can never surface as a
+            // suggestion. It is filtered from every list and count below;
+            // the only physical eraser is Clear typing history, which is not
+            // worth losing the real learned words over.
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "forgetWord: blank entry is not removable " +
+                        "(empty-string unigram; len=${word.length})")
             }
+            TypingHistorySkipLog.remove(word)
+            return
         } else {
             dict.removeUnigramEntryDynamically(word)
         }
