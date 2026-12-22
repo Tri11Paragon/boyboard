@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Boyboard: typing history — a clock with a counter-clockwise arrow, for
+     the "Typing history" page on the Predictive text page. Line art in
+     FUTO's style: 24 dp, 1.6 stroke, white (tinted at draw time by
+     BoyboardRowIcon). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- clock face -->
+    <path
+        android:pathData="M6,13.5a7,7 0 1 0 14,0a7,7 0 1 0 -14,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6" />
+    <!-- hands: twelve o'clock and half past four -->
+    <path
+        android:pathData="M13,10L13,13.5L15.8,15.3"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- counter-clockwise arrow over the clock -->
+    <path
+        android:pathData="M14.74,3.65A10,10 0 0 0 3.15,11.76"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <!-- arrow head -->
+    <path
+        android:pathData="M4.61,9.87L3.15,11.76L2.41,9.49"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

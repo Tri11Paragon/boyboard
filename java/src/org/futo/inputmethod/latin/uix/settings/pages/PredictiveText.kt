@@ -110,6 +110,20 @@ val PredictiveTextMenu = UserSettingsMenu(
         },
 
         UserSetting(
+            name = R.string.typing_history_title,
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.typing_history_title),
+                subtitle = stringResource(R.string.typing_history_summary),
+                icon = { BoyboardRowIcon(R.drawable.history) },
+                onClick = { navController?.navigate("typingHistory") },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
+
+        UserSetting(
             name = R.string.prediction_settings_word_blacklist,
         ) {
             val navController = LocalNavController.current

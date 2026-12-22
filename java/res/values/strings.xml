@@ -52,6 +52,31 @@
     <!-- Option to edit personal dictionary. [CHAR_LIMIT=30]-->
     <string name="edit_personal_dictionary">Personal dictionary</string>
 
+    <!-- Boyboard: Typing history page — shows what the keyboard learned
+         from typing, plus words the misspelling gate refused to learn. -->
+    <string name="typing_history_title">Typing history</string>
+    <string name="typing_history_summary">Words the keyboard learned from your typing</string>
+    <string name="typing_history_explanation">The keyboard remembers words you type to improve suggestions. Review and delete what it has learned here.</string>
+    <string name="typing_history_empty">No words learned yet</string>
+    <string name="typing_history_loading">Loading…</string>
+    <string name="typing_history_filter_hint">Filter words</string>
+    <string name="typing_history_filter_none">No matching words</string>
+    <string name="typing_history_empty_language">No words learned for this language yet</string>
+    <string name="typing_history_last_used">Last used %1$s</string>
+    <string name="typing_history_last_used_unknown">Last used date unknown</string>
+    <string name="typing_history_misspelling_hint">Likely misspelling of \"%1$s\"</string>
+    <string name="typing_history_remove_word">Forget this word</string>
+    <string name="typing_history_skipped_title">Skipped words</string>
+    <string name="typing_history_skipped_explanation">These words were not learned because they are one letter away from common words — likely misspellings.</string>
+    <string name="typing_history_skipped_none">No skipped words</string>
+    <string name="typing_history_skipped_entry">Similar to \"%1$s\" · blocked %2$d×</string>
+    <string name="typing_history_forget_flagged">Forget %1$d flagged words</string>
+    <string name="typing_history_forget_flagged_confirm_title">Forget flagged words?</string>
+    <string name="typing_history_forget_flagged_confirm_body">Removes these words from the typing history and clears the list. If a word is not a misspelling, add it to your personal dictionary.</string>
+    <string name="typing_history_clear_all">Clear all typing history</string>
+    <string name="typing_history_clear_all_confirm_title">Clear all typing history?</string>
+    <string name="typing_history_clear_all_confirm_body">The keyboard will stop suggesting words it learned from your typing. This cannot be undone.</string>
+
     <!-- Option to enable showing suggestions -->
     <string name="prefs_show_suggestions">Show correction suggestions</string>
     <!-- Description for show suggestions -->

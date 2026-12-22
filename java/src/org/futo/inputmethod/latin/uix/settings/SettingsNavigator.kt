@@ -72,6 +72,8 @@ import org.futo.inputmethod.latin.uix.settings.pages.themes.CustomThemeDialog
 import org.futo.inputmethod.latin.uix.settings.pages.themes.CustomThemeScreen
 import org.futo.inputmethod.latin.uix.settings.pages.themes.DeleteCustomThemeDialog
 import org.futo.inputmethod.latin.uix.settings.pages.themes.ThemeScreen
+import org.futo.inputmethod.latin.uix.settings.pages.typinghistory.TypingHistoryScreen
+import org.futo.inputmethod.latin.uix.settings.pages.typinghistory.TypingHistoryWordsScreen
 
 // Utility function for quick error messages
 fun NavHostController.navigateToError(title: String, body: String) {
@@ -94,6 +96,7 @@ object Route {
     @Serializable data class CustomTheme(val uri: String)
     @Serializable data class DeleteTheme(val name: String)
     @Serializable data class ThirdPartyInfo(val idx: Int)
+    @Serializable data class TypingHistoryWords(val lang: String)
 }
 
 
@@ -155,6 +158,11 @@ fun SettingsNavigator(
                 dialog<Route.PersonalDictWord> { WordPopupDialogF(it.word, it.lang?.toLocale()) }
                 dialog<Route.PersonalDictDelete> { ConfirmDeleteExtraDictFileDialog(it.dict) }
 
+                parent.composable<Route.TypingHistoryWords> {
+                    val route = it.toRoute<Route.TypingHistoryWords>()
+                    TypingHistoryWordsScreen(nav, it, route.lang)
+                }
+
                 composable<Route.DevLayoutEdit> { DevLayoutEdit(nav, it.i) }
 
                 composable<Route.CustomTheme> { CustomThemeScreen(it.uri, nav) }
@@ -171,6 +179,9 @@ fun SettingsNavigator(
             composable("addLanguage") { SelectLanguageScreen(navController) }
             composable("pdict") {
                 PersonalDictionaryLanguageList()
+            }
+            composable("typingHistory") { entry ->
+                TypingHistoryScreen(navController, entry)
             }
             composable("advancedparams") { AdvancedParametersScreen(navController) }
             composable("actionEdit") { ActionEditorScreen(navController) }
