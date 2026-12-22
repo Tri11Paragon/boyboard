@@ -120,6 +120,31 @@ class TypingHistorySkipLogTest {
     }
 
     @Test
+    fun `stale case-variant flags are dropped on load`() {
+        val dir = freshDir()
+        TypingHistorySkipLog.init(dir)
+
+        // Simulate what the buggy first release wrote: "Received" was flagged
+        // as a case variant of "received" (a false positive), alongside a
+        // genuine misspelling flag.
+        TypingHistorySkipLog.recordSkipped("Received", "received", 1, 100)
+        TypingHistorySkipLog.recordSkipped("recieve", "receive", 1, 200)
+
+        // reload flushes the pending write, then loads through the migration,
+        // which must drop the case-variant false positive but keep the rest.
+        TypingHistorySkipLog.reload()
+
+        val words = TypingHistorySkipLog.getAll().map { it.word }
+        assertEquals(listOf("recieve"), words)
+        assertFalse(TypingHistorySkipLog.contains("Received"))
+        assertTrue(TypingHistorySkipLog.contains("recieve"))
+
+        // The cleanup is persisted: the rewritten file no longer carries it.
+        TypingHistorySkipLog.reload()
+        assertEquals(listOf("recieve"), TypingHistorySkipLog.getAll().map { it.word })
+    }
+
+    @Test
     fun `corrupt file is backed up and log starts empty`() {
         val dir = freshDir()
         File(dir, TypingHistorySkipLog.FILE_NAME).writeText("{ this is not json ]")

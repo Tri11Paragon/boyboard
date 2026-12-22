@@ -76,6 +76,13 @@
     <string name="typing_history_clear_all">Clear all typing history</string>
     <string name="typing_history_clear_all_confirm_title">Clear all typing history?</string>
     <string name="typing_history_clear_all_confirm_body">The keyboard will stop suggesting words it learned from your typing. This cannot be undone.</string>
+    <string name="typing_history_sensitivity_title">Misspelling blocking</string>
+    <string name="typing_history_sensitivity_lenient">Lenient</string>
+    <string name="typing_history_sensitivity_lenient_desc">Blocks the fewest words — only obvious misspellings of very common words. Fewest false alarms, but some misspellings will still be learned.</string>
+    <string name="typing_history_sensitivity_balanced">Balanced</string>
+    <string name="typing_history_sensitivity_balanced_desc">The default. Blocks words that are one letter away from common words.</string>
+    <string name="typing_history_sensitivity_strict">Strict</string>
+    <string name="typing_history_sensitivity_strict_desc">Blocks the most words — also catches misspellings of less common words. May occasionally block a real word you meant.</string>
 
     <!-- Option to enable showing suggestions -->
     <string name="prefs_show_suggestions">Show correction suggestions</string>

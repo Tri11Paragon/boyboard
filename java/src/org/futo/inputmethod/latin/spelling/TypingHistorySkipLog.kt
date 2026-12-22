@@ -191,10 +191,23 @@ object TypingHistorySkipLog {
         if (!target.exists()) return
         try {
             val parsed = json.decodeFromString<List<SkippedWord>>(target.readText())
+            var droppedStaleCaseVariants = false
             for (entry in parsed) {
+                // Migration: the gate's first release flagged words that
+                // differed from a dictionary word only by capitalization
+                // ("Received" reported as one edit from "received") — a bug.
+                // The fixed gate never reports a case variant as a match, so
+                // any entry whose word equals its closest match ignoring case
+                // is a stale false positive. Drop it; rewriting the file makes
+                // the cleanup stick.
+                if (entry.word.equals(entry.closestMatch, ignoreCase = true)) {
+                    droppedStaleCaseVariants = true
+                    continue
+                }
                 entries[entry.word] = entry
             }
             capEntriesLocked()
+            if (droppedStaleCaseVariants) persistAsyncLocked()
         } catch (e: Exception) {
             // Corrupt or hand-edited file: keep it around for debugging and
             // start from an empty log.

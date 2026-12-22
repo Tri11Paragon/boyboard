@@ -29,6 +29,7 @@ import org.futo.inputmethod.latin.AudioAndHapticFeedbackManager;
 import org.futo.inputmethod.latin.InputAttributes;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.common.StringUtils;
+import org.futo.inputmethod.latin.spelling.SpellingSimilarityGuard;
 import org.futo.inputmethod.latin.uix.PreferenceUtils;
 import org.futo.inputmethod.latin.utils.AdditionalSubtypeUtils;
 import org.futo.inputmethod.latin.utils.ResourceUtils;
@@ -76,6 +77,15 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
             "pref_key_block_potentially_offensive_2";
     public static final String PREF_BLOCK_SLURS =
             "pref_block_slurs";
+    // Boyboard typing history: how aggressively the close-spelling gate blocks
+    // committed words that look like misspellings. Stored as an int selecting
+    // one of the sensitivity levels; each level maps to a frequency threshold
+    // (see readTypingHistoryGateThreshold).
+    public static final String PREF_TYPING_HISTORY_GATE_SENSITIVITY =
+            "pref_key_typing_history_gate_sensitivity";
+    public static final int TYPING_HISTORY_GATE_SENSITIVITY_LENIENT = 0;
+    public static final int TYPING_HISTORY_GATE_SENSITIVITY_BALANCED = 1;
+    public static final int TYPING_HISTORY_GATE_SENSITIVITY_STRICT = 2;
     public static final boolean ENABLE_SHOW_LANGUAGE_SWITCH_KEY_SETTINGS =
             BuildCompatUtils.EFFECTIVE_SDK_INT <= Build.VERSION_CODES.KITKAT;
     public static final boolean SHOULD_SHOW_LXX_SUGGESTION_UI =
@@ -298,6 +308,30 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
                                                         final Resources res) {
         boolean legacyValue = prefs.getBoolean(PREF_BLOCK_POTENTIALLY_OFFENSIVE_LEGACY, true);
         return prefs.getBoolean(PREF_BLOCK_SLURS, legacyValue);
+    }
+
+    // Boyboard typing history: frequency thresholds for the close-spelling
+    // gate, one per sensitivity level. The gate blocks a committed word when
+    // it is within one edit of a main-dictionary word at least this frequent,
+    // so a LOWER threshold blocks MORE (stricter) and a HIGHER one blocks less.
+    public static final int TYPING_HISTORY_GATE_THRESHOLD_LENIENT = 500;
+    public static final int TYPING_HISTORY_GATE_THRESHOLD_BALANCED =
+            SpellingSimilarityGuard.MIN_COMMON_FREQUENCY;
+    public static final int TYPING_HISTORY_GATE_THRESHOLD_STRICT = 40;
+
+    public static int readTypingHistoryGateThreshold(final SharedPreferences prefs,
+                                                      final Resources res) {
+        final int level = prefs.getInt(PREF_TYPING_HISTORY_GATE_SENSITIVITY,
+                TYPING_HISTORY_GATE_SENSITIVITY_BALANCED);
+        switch (level) {
+            case TYPING_HISTORY_GATE_SENSITIVITY_LENIENT:
+                return TYPING_HISTORY_GATE_THRESHOLD_LENIENT;
+            case TYPING_HISTORY_GATE_SENSITIVITY_STRICT:
+                return TYPING_HISTORY_GATE_THRESHOLD_STRICT;
+            case TYPING_HISTORY_GATE_SENSITIVITY_BALANCED:
+            default:
+                return TYPING_HISTORY_GATE_THRESHOLD_BALANCED;
+        }
     }
 
     public static boolean readFromBuildConfigIfGestureInputEnabled(final Resources res) {

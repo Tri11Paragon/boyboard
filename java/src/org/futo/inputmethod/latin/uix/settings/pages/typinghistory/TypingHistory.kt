@@ -9,6 +9,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -35,14 +36,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.futo.inputmethod.engine.GlobalIMEMessage
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.toLocale
 import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog
 import org.futo.inputmethod.latin.uix.settings.Route
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
 import org.futo.inputmethod.latin.uix.settings.Tip
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRadioGroup
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
+import org.futo.inputmethod.latin.uix.settings.useSharedPrefsInt
+import org.futo.inputmethod.latin.uix.theme.Typography
 import java.text.DateFormat
 import java.util.Date
 
@@ -96,6 +101,14 @@ fun TypingHistoryScreen(
 
     val locales = remember(refreshCounter.intValue) { TypingHistoryStore.listLocales(context) }
     val skipped = remember(refreshCounter.intValue) { TypingHistorySkipLog.getAll() }
+    // Boyboard typing history: the misspelling gate's blocking level. Written
+    // to the same SharedPreferences the keyboard reads, so a change here takes
+    // effect on the very next committed word (Settings rebuilds SettingsValues
+    // on any pref change).
+    val sensitivity = useSharedPrefsInt(
+        Settings.PREF_TYPING_HISTORY_GATE_SENSITIVITY,
+        Settings.TYPING_HISTORY_GATE_SENSITIVITY_BALANCED,
+    )
     var showClearDialog by remember { mutableStateOf(false) }
     var showForgetFlaggedDialog by remember { mutableStateOf(false) }
 
@@ -117,6 +130,26 @@ fun TypingHistoryScreen(
         if (locales.isEmpty()) {
             Tip(stringResource(R.string.typing_history_empty))
         }
+
+        BoyboardRadioGroup(
+            title = stringResource(R.string.typing_history_sensitivity_title),
+            options = listOf(
+                Settings.TYPING_HISTORY_GATE_SENSITIVITY_LENIENT,
+                Settings.TYPING_HISTORY_GATE_SENSITIVITY_BALANCED,
+                Settings.TYPING_HISTORY_GATE_SENSITIVITY_STRICT,
+            ),
+            optionNames = listOf(
+                stringResource(R.string.typing_history_sensitivity_lenient),
+                stringResource(R.string.typing_history_sensitivity_balanced),
+                stringResource(R.string.typing_history_sensitivity_strict),
+            ),
+            setting = sensitivity,
+            subcontent = listOf(
+                { SensitivityDescription(stringResource(R.string.typing_history_sensitivity_lenient_desc)) },
+                { SensitivityDescription(stringResource(R.string.typing_history_sensitivity_balanced_desc)) },
+                { SensitivityDescription(stringResource(R.string.typing_history_sensitivity_strict_desc)) },
+            ),
+        )
 
         ScreenTitle(stringResource(R.string.typing_history_skipped_title), showBack = false)
         if (skipped.isEmpty()) {
@@ -287,6 +320,19 @@ fun TypingHistoryWordsScreen(
             }
         }
     }
+}
+
+/**
+ * One line under a sensitivity option explaining what the level does, styled
+ * like a row subtitle so the radio group reads like the rest of the page.
+ */
+@Composable
+private fun SensitivityDescription(text: String) {
+    Text(
+        text,
+        style = Typography.SmallMl,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

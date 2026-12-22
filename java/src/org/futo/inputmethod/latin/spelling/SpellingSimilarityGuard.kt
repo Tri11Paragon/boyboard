@@ -90,6 +90,12 @@ object SpellingSimilarityGuard {
      * [MAX_DISTANCE] edits of [word], or null if there is none (or if every
      * close word is too rare to be "what the user meant").
      *
+     * Capitalization is ignored: if the dictionary knows [word] with different
+     * capitalization (e.g. "received" for "Received"), then [word] is
+     * correctly spelled — just capitalized differently — and null is returned
+     * even if some unrelated common word sits one edit away. Auto-capitalized
+     * sentence-start words must not be mistaken for misspellings.
+     *
      * [word] is expected to be a single word (no whitespace); the caller
      * (addToUserHistory) splits multi-word suggestions before learning.
      */
@@ -103,11 +109,23 @@ object SpellingSimilarityGuard {
 
         val seen = HashSet<String>()
         var best: CloseMatch? = null
+        // Set when the dictionary knows a capitalization variant of [word]
+        // (e.g. word "Received" and neighbor "received"). A word that differs
+        // from a dictionary word only by capitalization is correctly spelled,
+        // so it must never be treated as a misspelling.
+        var isCapitalizationVariantOfKnownWord = false
 
         fun consider(candidates: Iterable<String>) {
             for (candidate in candidates) {
                 if (candidate.isEmpty() || !seen.add(candidate)) continue
                 val frequency = lookup.getFrequency(candidate)
+                if (candidate.equals(word, ignoreCase = true)) {
+                    // Same letters, different capitalization: not a
+                    // misspelling signal, but its dictionary presence tells us
+                    // the typed word is just a case variant of a real word.
+                    if (frequency > 0) isCapitalizationVariantOfKnownWord = true
+                    continue
+                }
                 if (frequency >= minFrequency) {
                     val current = best
                     if (current == null || frequency > current.frequency) {
@@ -126,6 +144,7 @@ object SpellingSimilarityGuard {
             consider(editDistanceOneNeighbors(lowerCased))
         }
 
+        if (isCapitalizationVariantOfKnownWord) return null
         return best
     }
 

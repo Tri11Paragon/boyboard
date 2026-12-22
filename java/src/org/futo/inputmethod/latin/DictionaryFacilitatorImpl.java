@@ -88,6 +88,11 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     // Boyboard typing history: guards the one-shot misspelling backfill scan.
     private final AtomicBoolean mBackfillRunning = new AtomicBoolean(false);
 
+    // Boyboard typing history: how long the backfill waits for a full history
+    // dictionary scan. Only bounds pathologically large dictionaries; a null
+    // result (timeout) marks the scan incomplete so it is retried.
+    private static final long BACKFILL_SCAN_TIMEOUT_MS = 10_000L;
+
     public static final Map<String, Class<? extends ExpandableBinaryDictionary>>
             DICT_TYPE_TO_CLASS = new HashMap<>();
 
@@ -756,13 +761,27 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         // re-incremented. Blocked words are recorded in the skip log shown on
         // the "Typing history" settings page.
         if (getFrequencyExcludingUserHistory(word) == Dictionary.NOT_A_PROBABILITY) {
+            // Boyboard typing history: the frequency threshold is user-tunable
+            // (Typing history page -> misspelling blocking sensitivity), read
+            // live from settings. Fall back to the default if settings have not
+            // been loaded yet.
+            final SettingsValues currentSettings = Settings.getInstance().getCurrent();
+            final int gateThreshold = currentSettings != null
+                    ? currentSettings.mTypingHistoryGateThreshold
+                    : SpellingSimilarityGuard.MIN_COMMON_FREQUENCY;
             final SpellingSimilarityGuard.CloseMatch closeMatch =
                     SpellingSimilarityGuard.findCloseMatch(
-                            word, this::getMainDictionaryFrequency,
-                            SpellingSimilarityGuard.MIN_COMMON_FREQUENCY);
+                            word, this::getMainDictionaryFrequency, gateThreshold);
             if (closeMatch != null) {
                 TypingHistorySkipLog.recordSkipped(
                         word, closeMatch.getWord(), closeMatch.getDistance(), timeStampInSeconds);
+                // Also purge any copy of this misspelling that was learned
+                // before the gate existed. Without this, a habitual
+                // misspelling already sitting in the history dictionary keeps
+                // surfacing in suggestions even though new instances are now
+                // blocked — the skip log would say "blocked" while the word
+                // still got suggested. Removing an absent entry is a no-op.
+                purgeLearnedMisspelling(userHistoryDictionary, word);
                 Log.i(TAG, "Typing history: not learning likely misspelling \"" + word
                         + "\": one edit from \"" + closeMatch.getWord()
                         + "\" (frequency " + closeMatch.getFrequency() + ")");
@@ -806,6 +825,24 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         final boolean isValid = maxFreq > 0;
         UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, secondWord,
                 isValid, timeStampInSeconds);
+    }
+
+    /**
+     * Boyboard typing history: remove [word] (and its lower-cased form) from
+     * the user history dictionary so a misspelling learned before the
+     * misspelling gate existed stops being suggested. The removal updates the
+     * live dictionary, so suggestions recompute without the misspelling
+     * immediately; the async flush persists it across restarts.
+     */
+    private void purgeLearnedMisspelling(
+            @Nonnull final ExpandableBinaryDictionary userHistoryDictionary,
+            @Nonnull final String word) {
+        userHistoryDictionary.removeUnigramEntryDynamically(word);
+        final String lowerCasedWord = word.toLowerCase(userHistoryDictionary.mLocale);
+        if (!lowerCasedWord.equals(word)) {
+            userHistoryDictionary.removeUnigramEntryDynamically(lowerCasedWord);
+        }
+        userHistoryDictionary.asyncFlushBinaryDictionary();
     }
 
     /**
@@ -859,11 +896,22 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
      */
     private void backfillTypingHistorySkipLogIfNeeded(final Context context) {
         if (!TypingHistorySkipLog.isInitialized()) return;
+        // v2, not v1: the first backfill ran on the keyboard executor and got
+        // the empty timed-out default for every dictionary, so it flagged
+        // nothing yet still wrote its done-marker. Bumping the marker makes
+        // installs that ran the broken v1 rescan with the fixed logic.
         final File markerFile =
-                new File(context.getFilesDir(), "typing_history_backfill_v1.done");
+                new File(context.getFilesDir(), "typing_history_backfill_v2.done");
         if (markerFile.exists()) return;
         if (!mBackfillRunning.compareAndSet(false, true)) return;
-        ExecutorUtils.getBackgroundExecutor(ExecutorUtils.KEYBOARD).execute(new Runnable() {
+        // Run on the SPELLING executor, NOT the keyboard executor: the full
+        // dictionary scan is queued on the keyboard executor and this task
+        // blocks waiting for it, so running it on the keyboard's single thread
+        // would deadlock (the scan could never run while we block the only
+        // thread that could run it). On the keyboard executor every scan
+        // returned the empty timed-out default, so the backfill silently
+        // flagged nothing and wrote its done-marker.
+        ExecutorUtils.getBackgroundExecutor(ExecutorUtils.SPELLING).execute(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -879,8 +927,14 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                             scanComplete = false;
                             continue;
                         }
+                        // Generous timeout, and null means "the scan did not
+                        // finish": retry later rather than mistaking a timeout
+                        // for an empty dictionary. (The old syncing API
+                        // returned an empty array on timeout — indistinguishable
+                        // from "no words" — so the scan was silently skipped.)
                         final WordProperty[] wordProperties =
-                                historyDictionary.getWordPropertiesForSyncing();
+                                historyDictionary.getAllWordProperties(
+                                        BACKFILL_SCAN_TIMEOUT_MS);
                         if (wordProperties == null) {
                             scanComplete = false;
                             continue;

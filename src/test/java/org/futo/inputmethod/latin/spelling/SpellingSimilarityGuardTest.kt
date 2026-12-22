@@ -136,6 +136,45 @@ class SpellingSimilarityGuardTest {
         assertEquals("the", match!!.word)
     }
 
+    @Test
+    fun `capitalized correct word is not blocked`() {
+        // The reported bug: "Received" (auto-capitalized at a sentence start)
+        // was flagged as a misspelling of "received" because the neighbor
+        // "received" (R -> r) matched case-sensitively as a different word.
+        // A word that differs from a dictionary word only by capitalization is
+        // correctly spelled and must never be flagged.
+        val match = SpellingSimilarityGuard.findCloseMatch(
+            "Received",
+            lookupWith("received" to 50_000),
+        )
+        assertNull("Received must not be flagged as a misspelling of received", match)
+    }
+
+    @Test
+    fun `capitalized misspelling is still blocked`() {
+        // The capitalization fix must not excuse genuine misspellings that
+        // happen to start with a capital: "Recieve" is still one transposition
+        // from "receive" (found via its lower-cased form).
+        val match = SpellingSimilarityGuard.findCloseMatch(
+            "Recieve",
+            lookupWith("receive" to 50_000),
+        )
+        assertNotNull("Recieve must still be caught", match)
+        assertEquals("receive", match!!.word)
+    }
+
+    @Test
+    fun `case variant known to dict is not confused with a rare lookalike`() {
+        // "Received" is a case variant of the common "received". Even though
+        // an unrelated common word could sit nearby in the dictionary, the
+        // known capitalized form wins and the word is not flagged.
+        val match = SpellingSimilarityGuard.findCloseMatch(
+            "Received",
+            lookupWith("received" to 50_000, "receivd" to 900),
+        )
+        assertNull(match)
+    }
+
     // --- Edge cases --------------------------------------------------------------
 
     @Test

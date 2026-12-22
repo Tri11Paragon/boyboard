@@ -766,6 +766,30 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
      * Returns dictionary content required for syncing.
      */
     public WordProperty[] getWordPropertiesForSyncing() {
+        // TODO: Figure out the best timeout duration for this API.
+        final WordProperty[] result = getAllWordProperties(TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS);
+        return result != null ? result : DEFAULT_WORD_PROPERTIES_FOR_SYNC;
+    }
+
+    /**
+     * Boyboard typing history: returns every word property stored in this
+     * dictionary, waiting up to [timeoutMs] for the full scan to complete.
+     *
+     * Unlike {@link #getWordPropertiesForSyncing()}, this returns null when
+     * the scan does not finish in time, so callers can tell "the read timed
+     * out" apart from "the dictionary is empty". A genuinely empty dictionary
+     * yields a zero-length array, never null. The settings page and the
+     * misspelling backfill both need the complete list and must not mistake a
+     * timeout for an empty dictionary — that is how a week of learned words
+     * appeared to vanish from the Typing history page.
+     *
+     * The scan is queued on the keyboard executor, so this must be called from
+     * a thread other than the keyboard executor thread; otherwise the queued
+     * scan can never run while the caller blocks the only thread that could
+     * run it.
+     */
+    @Nullable
+    public WordProperty[] getAllWordProperties(final long timeoutMs) {
         reloadDictionaryIfRequired();
         final AsyncResultHolder<WordProperty[]> result =
                 new AsyncResultHolder<>("WordPropertiesForSync");
@@ -792,8 +816,6 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
                 result.set(wordPropertyList.toArray(new WordProperty[wordPropertyList.size()]));
             }
         });
-        // TODO: Figure out the best timeout duration for this API.
-        return result.get(DEFAULT_WORD_PROPERTIES_FOR_SYNC,
-                TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS);
+        return result.get(null /* null on timeout */, timeoutMs);
     }
 }

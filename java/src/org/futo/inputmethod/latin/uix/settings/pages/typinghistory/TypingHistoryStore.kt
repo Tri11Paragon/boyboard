@@ -1,6 +1,7 @@
 package org.futo.inputmethod.latin.uix.settings.pages.typinghistory
 
 import android.content.Context
+import android.util.Log
 import org.futo.inputmethod.engine.GlobalIMEMessage
 import org.futo.inputmethod.engine.IMEMessage
 import org.futo.inputmethod.latin.personalization.PersonalizationHelper
@@ -34,8 +35,18 @@ data class TypingHistoryWord(
  * mutations on the keyboard executor).
  */
 object TypingHistoryStore {
+    private const val TAG = "TypingHistory"
     private const val DICT_FILE_PREFIX = "UserHistoryDictionary."
     private const val DICT_FILE_SUFFIX = ".dict"
+
+    /**
+     * How long to wait for a full dictionary scan. The syncing API gives up
+     * after 100ms, which a week's worth of learned words easily exceeds —
+     * that silent give-up is what made the page look empty. This bound only
+     * bites pathologically large dictionaries; normal scans finish in
+     * milliseconds and return immediately.
+     */
+    private const val WORD_SCAN_TIMEOUT_MS = 10_000L
 
     /**
      * Locales that have a learned dictionary on disk, sorted by tag.
@@ -43,13 +54,15 @@ object TypingHistoryStore {
      */
     fun listLocales(context: Context): List<Locale> {
         val files = context.filesDir?.listFiles() ?: return emptyList()
-        return files.mapNotNull { file ->
+        val locales = files.mapNotNull { file ->
             if (!file.isFile || !file.name.startsWith(DICT_FILE_PREFIX)) return@mapNotNull null
             val localeTag = file.name
                 .removePrefix(DICT_FILE_PREFIX)
                 .removeSuffix(DICT_FILE_SUFFIX)
             if (localeTag.isEmpty()) null else Locale.forLanguageTag(localeTag.replace('_', '-'))
         }.distinct().sortedBy { it.toString() }
+        Log.d(TAG, "listLocales: found ${locales.size} learned dictionaries: $locales")
+        return locales
     }
 
     /**
@@ -60,7 +73,17 @@ object TypingHistoryStore {
      */
     fun loadWords(context: Context, locale: Locale): List<TypingHistoryWord> {
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
-        val properties = dict.getWordPropertiesForSyncing() ?: return emptyList()
+        // Generous timeout + explicit null handling: a full scan of a large
+        // learned dictionary can take well over the 100ms the syncing API
+        // allows, and giving up that early is what made the page look empty.
+        // A null result means the scan did not finish; log it loudly so it is
+        // never a silent "nothing learned".
+        val properties = dict.getAllWordProperties(WORD_SCAN_TIMEOUT_MS)
+        if (properties == null) {
+            Log.w(TAG, "loadWords: scan timed out for $locale after ${WORD_SCAN_TIMEOUT_MS}ms")
+            return emptyList()
+        }
+        Log.d(TAG, "loadWords: $locale has ${properties.size} learned words")
         return properties.mapNotNull { prop ->
             if (prop == null) return@mapNotNull null
             val info = prop.mProbabilityInfo
