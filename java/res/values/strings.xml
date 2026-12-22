@@ -56,12 +56,18 @@
          from typing, plus words the misspelling gate refused to learn. -->
     <string name="typing_history_title">Typing history</string>
     <string name="typing_history_summary">Words the keyboard learned from your typing</string>
-    <string name="typing_history_explanation">The keyboard remembers words you type to improve suggestions. Review and delete what it has learned here.</string>
+    <string name="typing_history_explanation">The keyboard remembers words you type to improve suggestions — including ordinary dictionary words, which tune how often-typed words rank. Dictionary words are hidden by default; review and delete what it has learned here.</string>
     <string name="typing_history_empty">No words learned yet</string>
     <string name="typing_history_loading">Loading…</string>
     <string name="typing_history_filter_hint">Filter words</string>
     <string name="typing_history_filter_none">No matching words</string>
     <string name="typing_history_empty_language">No words learned for this language yet</string>
+    <string name="typing_history_no_personal">No personal words for this language yet — everything typed so far is already a dictionary word. Show dictionary words above to see the full list.</string>
+    <string name="typing_history_scan_timeout">Loading the word list timed out. Leave this page and come back to retry.</string>
+    <string name="typing_history_classification_unavailable">The dictionary for this language could not be opened, so dictionary words cannot be separated out — showing everything.</string>
+    <string name="typing_history_show_dictionary_words">Show dictionary words</string>
+    <string name="typing_history_word_counts">%1$d learned · %2$d personal</string>
+    <string name="typing_history_use_count">Typed %1$d×</string>
     <string name="typing_history_last_used">Last used %1$s</string>
     <string name="typing_history_last_used_unknown">Last used date unknown</string>
     <string name="typing_history_misspelling_hint">Likely misspelling of \"%1$s\"</string>

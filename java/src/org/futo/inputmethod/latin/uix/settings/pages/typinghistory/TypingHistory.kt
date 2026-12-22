@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -46,6 +47,7 @@ import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRadioGroup
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardToggleRow
 import org.futo.inputmethod.latin.uix.settings.useSharedPrefsInt
 import org.futo.inputmethod.latin.uix.theme.Typography
 import java.text.DateFormat
@@ -99,7 +101,13 @@ fun TypingHistoryScreen(
         }
     }
 
-    val locales = remember(refreshCounter.intValue) { TypingHistoryStore.listLocales(context) }
+    // Per-locale totals (total vs personal words) load on a background
+    // thread: the personal count needs the main dictionary for each locale,
+    // which is heavier than the plain directory listing the old code used.
+    var summaries by remember { mutableStateOf<List<TypingHistoryLocaleSummary>?>(null) }
+    LaunchedEffect(refreshCounter.intValue) {
+        summaries = withContext(Dispatchers.IO) { TypingHistoryStore.localeSummaries(context) }
+    }
     val skipped = remember(refreshCounter.intValue) { TypingHistorySkipLog.getAll() }
     // Boyboard typing history: the misspelling gate's blocking level. Written
     // to the same SharedPreferences the keyboard reads, so a change here takes
@@ -116,19 +124,33 @@ fun TypingHistoryScreen(
         ScreenTitle(stringResource(R.string.typing_history_title), showBack = true, navController = navController)
         Tip(stringResource(R.string.typing_history_explanation))
 
-        locales.forEach { locale ->
-            BoyboardRow(
-                title = locale.getDisplayName(LocalConfiguration.current.locale),
-                icon = { BoyboardRowIcon(R.drawable.history) },
-                onClick = {
-                    navController.navigate(Route.TypingHistoryWords(locale.toString()))
-                },
-            ) {
-                Icon(Icons.Default.ArrowForward, contentDescription = null)
+        val loadedSummaries = summaries
+        if (loadedSummaries == null) {
+            Tip(stringResource(R.string.typing_history_loading))
+        } else {
+            loadedSummaries.forEach { summary ->
+                BoyboardRow(
+                    title = summary.locale.getDisplayName(LocalConfiguration.current.locale),
+                    subtitle = if (summary.classificationAvailable && summary.totalWords > 0) {
+                        stringResource(
+                            R.string.typing_history_word_counts,
+                            summary.totalWords,
+                            summary.personalWords,
+                        )
+                    } else {
+                        null
+                    },
+                    icon = { BoyboardRowIcon(R.drawable.history) },
+                    onClick = {
+                        navController.navigate(Route.TypingHistoryWords(summary.locale.toString()))
+                    },
+                ) {
+                    Icon(Icons.Default.ArrowForward, contentDescription = null)
+                }
             }
-        }
-        if (locales.isEmpty()) {
-            Tip(stringResource(R.string.typing_history_empty))
+            if (loadedSummaries.isEmpty()) {
+                Tip(stringResource(R.string.typing_history_empty))
+            }
         }
 
         BoyboardRadioGroup(
@@ -226,11 +248,16 @@ fun TypingHistoryScreen(
 }
 
 /**
- * The per-locale word list: every word learned for [localeTag], newest
- * first, with its last-used date and — for words the gate flagged as
- * likely misspellings — the word they are one letter away from. The X
- * forgets a word immediately (the blacklist page's row action, no
- * confirmation: re-learning a word costs one typing of it).
+ * The per-locale word list: words learned for [localeTag], newest first,
+ * with their use count, last-used date, and — for words the gate flagged
+ * as likely misspellings — the word they are one letter away from.
+ *
+ * Dictionary words (already known to the main dictionaries — most of the
+ * learned list, since it feeds frequency adaptation) are hidden by
+ * default behind "Show dictionary words"; the personal words the
+ * transparency page exists for stand out on their own. The X forgets a
+ * word immediately (the blacklist page's row action, no confirmation:
+ * re-learning a word costs one typing of it).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -260,19 +287,28 @@ fun TypingHistoryWordsScreen(
         }
     }
 
-    var words by remember { mutableStateOf<List<TypingHistoryWord>>(emptyList()) }
+    var wordList by remember { mutableStateOf<TypingHistoryWordList?>(null) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(localeTag, refreshCounter.intValue) {
         loading = true
-        val loaded = withContext(Dispatchers.IO) { TypingHistoryStore.loadWords(context, locale) }
-        words = loaded
+        wordList = withContext(Dispatchers.IO) { TypingHistoryStore.loadWords(context, locale) }
         loading = false
     }
     val skipFlags = remember(refreshCounter.intValue) {
         TypingHistorySkipLog.getAll().associateBy { it.word }
     }
+    // Session-scoped on purpose: the page is a review surface, not a
+    // settings surface — each visit starts with dictionary words hidden.
+    var showDictionaryWords by rememberSaveable { mutableStateOf(false) }
     var filter by remember { mutableStateOf("") }
-    val filtered = words.filter { it.word.contains(filter, ignoreCase = true) }
+    val loaded = wordList
+    val visibleWords = if (loaded == null) {
+        emptyList()
+    } else {
+        loaded.words
+            .filter { showDictionaryWords || !it.isDictionaryWord }
+            .filter { it.word.contains(filter, ignoreCase = true) }
+    }
 
     ScrollableList {
         ScreenTitle(
@@ -292,30 +328,53 @@ fun TypingHistoryWordsScreen(
 
         if (loading) {
             Tip(stringResource(R.string.typing_history_loading))
-        } else if (filtered.isEmpty()) {
-            Tip(
-                stringResource(
-                    if (words.isEmpty()) R.string.typing_history_empty_language
-                    else R.string.typing_history_filter_none
-                )
+        } else if (loaded != null && loaded.scanTimedOut) {
+            Tip(stringResource(R.string.typing_history_scan_timeout))
+        } else {
+            if (loaded != null && !loaded.classificationAvailable) {
+                Tip(stringResource(R.string.typing_history_classification_unavailable))
+            }
+            BoyboardToggleRow(
+                title = stringResource(R.string.typing_history_show_dictionary_words),
+                checked = showDictionaryWords,
+                enabled = loaded != null && loaded.classificationAvailable,
+                onChange = { showDictionaryWords = it },
             )
-        }
-        filtered.forEach { entry ->
-            BoyboardRow(
-                title = entry.word,
-                subtitle = wordSubtitle(entry, skipFlags[entry.word]),
-            ) {
-                IconButton(onClick = {
-                    TypingHistoryStore.forgetWord(context, locale, entry.word)
-                    // Optimistic removal: the dictionary edit is queued on
-                    // the keyboard executor; drop the row now so the list
-                    // never races the queue.
-                    words = words.filterNot { it.word == entry.word }
-                }) {
-                    Icon(
-                        Icons.Default.Clear,
-                        contentDescription = stringResource(R.string.typing_history_remove_word),
+            if (visibleWords.isEmpty()) {
+                Tip(
+                    stringResource(
+                        when {
+                            loaded == null -> R.string.typing_history_loading
+                            loaded.words.isEmpty() -> R.string.typing_history_empty_language
+                            filter.isNotEmpty() -> R.string.typing_history_filter_none
+                            // Personal view with nothing in it: the interesting
+                            // "everything typed so far is a dictionary word" case.
+                            !showDictionaryWords && loaded.classificationAvailable ->
+                                R.string.typing_history_no_personal
+                            else -> R.string.typing_history_filter_none
+                        }
                     )
+                )
+            }
+            visibleWords.forEach { entry ->
+                BoyboardRow(
+                    title = entry.word,
+                    subtitle = wordSubtitle(entry, skipFlags[entry.word]),
+                ) {
+                    IconButton(onClick = {
+                        TypingHistoryStore.forgetWord(context, locale, entry.word)
+                        // Optimistic removal: the dictionary edit is queued on
+                        // the keyboard executor; drop the row now so the list
+                        // never races the queue.
+                        loaded?.let {
+                            wordList = it.copy(words = it.words.filterNot { w -> w.word == entry.word })
+                        }
+                    }) {
+                        Icon(
+                            Icons.Default.Clear,
+                            contentDescription = stringResource(R.string.typing_history_remove_word),
+                        )
+                    }
                 }
             }
         }
@@ -337,15 +396,24 @@ private fun SensitivityDescription(text: String) {
 
 @Composable
 private fun wordSubtitle(entry: TypingHistoryWord, flag: TypingHistorySkipLog.SkippedWord?): String {
-    val lastUsed = if (entry.lastUsedSeconds != null) {
-        stringResource(
-            R.string.typing_history_last_used,
-            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(entry.lastUsedSeconds * 1000)),
-        )
-    } else {
-        stringResource(R.string.typing_history_last_used_unknown)
+    val parts = mutableListOf<String>()
+    if (entry.useCount != null) {
+        // The forgetting curve decays stored counts over time, so treat this
+        // as how often the word has been typed recently, not a lifetime tally.
+        parts.add(stringResource(R.string.typing_history_use_count, entry.useCount))
     }
-    if (flag == null) return lastUsed
-    val hint = stringResource(R.string.typing_history_misspelling_hint, flag.closestMatch)
-    return "$lastUsed · $hint"
+    parts.add(
+        if (entry.lastUsedSeconds != null) {
+            stringResource(
+                R.string.typing_history_last_used,
+                DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(entry.lastUsedSeconds * 1000)),
+            )
+        } else {
+            stringResource(R.string.typing_history_last_used_unknown)
+        }
+    )
+    if (flag != null) {
+        parts.add(stringResource(R.string.typing_history_misspelling_hint, flag.closestMatch))
+    }
+    return parts.joinToString(" · ")
 }

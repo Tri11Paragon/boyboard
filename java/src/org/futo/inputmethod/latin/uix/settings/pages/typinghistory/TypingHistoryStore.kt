@@ -5,6 +5,9 @@ import android.util.Log
 import org.futo.inputmethod.engine.GlobalIMEMessage
 import org.futo.inputmethod.engine.IMEMessage
 import org.futo.inputmethod.latin.BuildConfig
+import org.futo.inputmethod.latin.Dictionary
+import org.futo.inputmethod.latin.DictionaryCollection
+import org.futo.inputmethod.latin.DictionaryFactory
 import org.futo.inputmethod.latin.personalization.PersonalizationHelper
 import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog
 import java.util.Locale
@@ -16,11 +19,84 @@ import java.util.Locale
  * historical info — the binary format only guarantees timestamps for
  * entries this build wrote, so the page shows "unknown" rather than
  * guessing.
+ *
+ * [useCount] is how many times the word was typed (the count the
+ * personalization dictionary records per entry and decays over time —
+ * approximate by design). Null when the entry carries no count.
+ *
+ * [isDictionaryWord] is true when the word is already known to the main
+ * dictionaries for its locale (including as a lowercase variant). Such
+ * words are the frequency-adaptation data — the keyboard keeps learning
+ * them so words you type often outrank dictionary alternatives — but the
+ * page defaults to hiding them so personal words stand out.
  */
 data class TypingHistoryWord(
     val word: String,
     val lastUsedSeconds: Long?,
+    val useCount: Int? = null,
+    val isDictionaryWord: Boolean = false,
 )
+
+/**
+ * A loaded word list plus the totals the screens display. Personal words
+ * are the ones NOT known to the main dictionaries — the interesting part
+ * of "what has my keyboard learned about me".
+ *
+ * [classificationAvailable] is false when the main dictionary could not
+ * be opened (e.g. assets missing); then every word is treated as personal
+ * and the UI should say so instead of implying the split is real.
+ * [scanTimedOut] is true when the dictionary scan itself did not finish —
+ * distinct from a genuinely empty dictionary.
+ */
+data class TypingHistoryWordList(
+    val words: List<TypingHistoryWord>,
+    val personalCount: Int,
+    val dictionaryCount: Int,
+    val classificationAvailable: Boolean,
+    val scanTimedOut: Boolean,
+)
+
+/** Per-locale totals for the parent page's word-count lines. */
+data class TypingHistoryLocaleSummary(
+    val locale: Locale,
+    val totalWords: Int,
+    val personalWords: Int,
+    val classificationAvailable: Boolean,
+)
+
+/**
+ * True when [word] is already a dictionary word: known as-is, or known
+ * in lowercase (the main dictionaries store lowercase, and capitalized
+ * entries like "Received" must not be counted as personal). [freqLookup]
+ * is a main-dictionary frequency query returning
+ * [Dictionary.NOT_A_PROBABILITY] for unknown words. Pure so it can be
+ * unit-tested without a dictionary on disk.
+ */
+fun isDictionaryKnownWord(word: String, freqLookup: (String) -> Int): Boolean {
+    if (freqLookup(word) != Dictionary.NOT_A_PROBABILITY) return true
+    val lower = word.lowercase()
+    return lower != word && freqLookup(lower) != Dictionary.NOT_A_PROBABILITY
+}
+
+/**
+ * Answers "is this word already in the main dictionaries" for one locale
+ * by opening the same read-only dictionary collection the keyboard's
+ * dictionary facilitator builds ([DictionaryFactory.createMainDictionaryFromManager],
+ * which covers built-in assets and user-installed custom dictionaries).
+ * Hold one per background load and [close] it — the collection mmaps the
+ * dictionary files.
+ */
+internal class DictionaryKnownChecker(context: Context, locale: Locale) : AutoCloseable {
+    private val collection: DictionaryCollection =
+        DictionaryFactory.createMainDictionaryFromManager(context, locale)
+
+    fun isKnown(word: String): Boolean =
+        isDictionaryKnownWord(word) { collection.getFrequency(it) }
+
+    override fun close() {
+        collection.close()
+    }
+}
 
 /**
  * Data access for the typing history settings page (Boyboard).
@@ -108,7 +184,7 @@ object TypingHistoryStore {
      * lock-protected and time-bounded — safe to call next to a live
      * keyboard.
      */
-    fun loadWords(context: Context, locale: Locale): List<TypingHistoryWord> {
+    fun loadWords(context: Context, locale: Locale): TypingHistoryWordList {
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
         // Boyboard diagnostic (debug builds only): which file on disk does this
         // dictionary correspond to, and does that file actually exist?
@@ -131,22 +207,73 @@ object TypingHistoryStore {
         val properties = dict.getAllWordProperties(WORD_SCAN_TIMEOUT_MS)
         if (properties == null) {
             Log.w(TAG, "loadWords: scan timed out for $locale after ${WORD_SCAN_TIMEOUT_MS}ms")
-            return emptyList()
+            return TypingHistoryWordList(
+                words = emptyList(), personalCount = 0, dictionaryCount = 0,
+                classificationAvailable = false, scanTimedOut = true,
+            )
         }
-        Log.d(TAG, "loadWords: $locale has ${properties.size} learned words")
-        return properties.mapNotNull { prop ->
-            if (prop == null) return@mapNotNull null
-            val info = prop.mProbabilityInfo
-            val timestamp = if (info != null && info.hasHistoricalInfo() && info.mTimestamp > 0) {
-                info.mTimestamp.toLong()
-            } else {
-                null
+        val classified = ArrayList<TypingHistoryWord>(properties.size)
+        var personal = 0
+        DictionaryKnownChecker(context, locale).use { checker ->
+            for (prop in properties) {
+                if (prop == null) continue
+                val info = prop.mProbabilityInfo
+                val timestamp = if (info != null && info.hasHistoricalInfo() && info.mTimestamp > 0) {
+                    info.mTimestamp.toLong()
+                } else {
+                    null
+                }
+                val useCount = if (info != null && info.hasHistoricalInfo() && info.mCount > 0) {
+                    info.mCount
+                } else {
+                    null
+                }
+                val known = checker.isKnown(prop.mWord)
+                if (!known) personal++
+                classified.add(TypingHistoryWord(prop.mWord, timestamp, useCount, known))
             }
-            TypingHistoryWord(prop.mWord, timestamp)
-        }.sortedWith(
+        }
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "loadWords: $locale has ${properties.size} learned words " +
+                    "(${properties.size - personal} dictionary, $personal personal)")
+        }
+        classified.sortWith(
             compareByDescending<TypingHistoryWord> { it.lastUsedSeconds ?: 0L }
                 .thenBy { it.word.lowercase() }
         )
+        return TypingHistoryWordList(
+            words = classified,
+            personalCount = personal,
+            dictionaryCount = classified.size - personal,
+            classificationAvailable = classified.size == properties.size,
+            scanTimedOut = false,
+        )
+    }
+
+    /**
+     * Per-locale learned-word totals for the parent page: total entries in
+     * the learned dictionary and how many are personal (not known to the
+     * main dictionaries). Blocking — call from a background dispatcher.
+     */
+    fun localeSummaries(context: Context): List<TypingHistoryLocaleSummary> {
+        val summaries = mutableListOf<TypingHistoryLocaleSummary>()
+        for (locale in listLocales(context)) {
+            val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
+            val properties = dict.getAllWordProperties(WORD_SCAN_TIMEOUT_MS)
+            if (properties == null) {
+                Log.w(TAG, "localeSummaries: scan timed out for $locale")
+                summaries.add(TypingHistoryLocaleSummary(locale, 0, 0, false))
+                continue
+            }
+            var personal = 0
+            DictionaryKnownChecker(context, locale).use { checker ->
+                for (prop in properties) {
+                    if (prop != null && !checker.isKnown(prop.mWord)) personal++
+                }
+            }
+            summaries.add(TypingHistoryLocaleSummary(locale, properties.size, personal, true))
+        }
+        return summaries
     }
 
     /**
