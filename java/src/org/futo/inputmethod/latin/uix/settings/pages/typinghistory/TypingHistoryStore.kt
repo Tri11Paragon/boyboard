@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import org.futo.inputmethod.engine.GlobalIMEMessage
 import org.futo.inputmethod.engine.IMEMessage
+import org.futo.inputmethod.latin.BuildConfig
 import org.futo.inputmethod.latin.personalization.PersonalizationHelper
 import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog
 import java.util.Locale
@@ -53,8 +54,24 @@ object TypingHistoryStore {
      * Cheap: a single directory listing.
      */
     fun listLocales(context: Context): List<Locale> {
-        val files = context.filesDir?.listFiles() ?: return emptyList()
-        val locales = files.mapNotNull { file ->
+        val filesDir = context.filesDir
+        if (filesDir == null) {
+            Log.w(TAG, "listLocales: filesDir is null (direct boot locked?)")
+            return emptyList()
+        }
+        val allFiles = filesDir.listFiles()
+        if (allFiles == null) {
+            Log.w(TAG, "listLocales: listFiles() returned null for ${filesDir.absolutePath}")
+            return emptyList()
+        }
+        // Boyboard diagnostic (debug builds only): dump the whole directory so
+        // logcat shows exactly what the keyboard has written and where — not
+        // just the subset matching the history-dictionary naming.
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "listLocales: filesDir=${filesDir.absolutePath} (${allFiles.size} entries): " +
+                    allFiles.joinToString(", ") { it.name + "/" + it.length() })
+        }
+        val locales = allFiles.mapNotNull { file ->
             if (!file.isFile || !file.name.startsWith(DICT_FILE_PREFIX)) return@mapNotNull null
             val localeTag = file.name
                 .removePrefix(DICT_FILE_PREFIX)
@@ -73,6 +90,18 @@ object TypingHistoryStore {
      */
     fun loadWords(context: Context, locale: Locale): List<TypingHistoryWord> {
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
+        // Boyboard diagnostic (debug builds only): which file on disk does this
+        // dictionary correspond to, and does that file actually exist?
+        if (BuildConfig.DEBUG) {
+            val dir = context.filesDir
+            val expected = if (dir != null) {
+                java.io.File(dir, DICT_FILE_PREFIX + locale.toString() + DICT_FILE_SUFFIX)
+            } else {
+                null
+            }
+            Log.d(TAG, "loadWords: $locale -> ${expected?.absolutePath} " +
+                    "exists=${expected?.exists()} size=${expected?.length()}")
+        }
         // Generous timeout + explicit null handling: a full scan of a large
         // learned dictionary can take well over the 100ms the syncing API
         // allows, and giving up that early is what made the page look empty.

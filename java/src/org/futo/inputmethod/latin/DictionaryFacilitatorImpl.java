@@ -748,6 +748,15 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         final ExpandableBinaryDictionary userHistoryDictionary =
                 dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY);
         if (userHistoryDictionary == null || !isForLocale(userHistoryDictionary.mLocale)) {
+            // Boyboard diagnostic (debug builds only): this is the silent exit
+            // that fires when the dictionary group has no user-history
+            // dictionary for this locale — nothing is learned and no file is
+            // ever written.
+            if (BuildConfig.DEBUG) {
+                Log.d("TypingHistory", "addWordToUserHistory: skipped \"" + word
+                        + "\" (userHistoryDictionary="
+                        + (userHistoryDictionary == null ? "null" : "locale-mismatch") + ")");
+            }
             return;
         }
         final int maxFreq = getFrequency(word);
@@ -825,6 +834,13 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         final boolean isValid = maxFreq > 0;
         UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, secondWord,
                 isValid, timeStampInSeconds);
+        // Boyboard diagnostic (debug builds only): the word passed the gate and
+        // was added to the learned dictionary. If this never appears in logcat,
+        // the learning path is not reaching the dictionary at all.
+        if (BuildConfig.DEBUG) {
+            Log.d("TypingHistory", "addWordToUserHistory: learned \"" + secondWord
+                    + "\" (isValid=" + isValid + ")");
+        }
     }
 
     /**
