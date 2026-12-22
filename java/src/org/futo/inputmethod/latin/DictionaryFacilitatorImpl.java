@@ -33,8 +33,11 @@ import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo;
 import org.futo.inputmethod.latin.common.ComposedData;
 import org.futo.inputmethod.latin.common.Constants;
 import org.futo.inputmethod.latin.common.StringUtils;
+import org.futo.inputmethod.latin.makedict.WordProperty;
 import org.futo.inputmethod.latin.permissions.PermissionsUtil;
 import org.futo.inputmethod.latin.personalization.UserHistoryDictionary;
+import org.futo.inputmethod.latin.spelling.SpellingSimilarityGuard;
+import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog;
 import org.futo.inputmethod.latin.settings.Settings;
 import org.futo.inputmethod.latin.settings.SettingsValues;
 import org.futo.inputmethod.latin.settings.SettingsValuesForSuggestion;
@@ -54,6 +57,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -80,6 +84,9 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     private volatile CountDownLatch mLatchForWaitingLoadingMainDictionaries = new CountDownLatch(0);
     // To synchronize assigning mDictionaryGroup to ensure closing dictionaries.
     private final Object mLock = new Object();
+
+    // Boyboard typing history: guards the one-shot misspelling backfill scan.
+    private final AtomicBoolean mBackfillRunning = new AtomicBoolean(false);
 
     public static final Map<String, Class<? extends ExpandableBinaryDictionary>>
             DICT_TYPE_TO_CLASS = new HashMap<>();
@@ -525,6 +532,10 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
             listener.onUpdateMainDictionaryAvailability(hasAtLeastOneInitializedMainDictionary());
         }
         latchForWaitingLoadingMainDictionary.countDown();
+
+        // Boyboard typing history: one-shot scan flagging pre-existing
+        // misspelling-looking history entries (see method for details).
+        backfillTypingHistorySkipLogIfNeeded(context);
     }
 
     @UsedForTesting
@@ -738,6 +749,26 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         if (maxFreq == 0 && blockPotentiallyOffensive) {
             return;
         }
+        // Boyboard typing history: do not learn words that are likely
+        // misspellings of common main-dictionary words. The word must be
+        // unknown to every dictionary other than the user history dictionary,
+        // so previously learned misspellings are re-gated rather than silently
+        // re-incremented. Blocked words are recorded in the skip log shown on
+        // the "Typing history" settings page.
+        if (getFrequencyExcludingUserHistory(word) == Dictionary.NOT_A_PROBABILITY) {
+            final SpellingSimilarityGuard.CloseMatch closeMatch =
+                    SpellingSimilarityGuard.findCloseMatch(
+                            word, this::getMainDictionaryFrequency,
+                            SpellingSimilarityGuard.MIN_COMMON_FREQUENCY);
+            if (closeMatch != null) {
+                TypingHistorySkipLog.recordSkipped(
+                        word, closeMatch.getWord(), closeMatch.getDistance(), timeStampInSeconds);
+                Log.i(TAG, "Typing history: not learning likely misspelling \"" + word
+                        + "\": one edit from \"" + closeMatch.getWord()
+                        + "\" (frequency " + closeMatch.getFrequency() + ")");
+                return;
+            }
+        }
         final String lowerCasedWord = word.toLowerCase(dictionaryGroup.mLocale);
         final String secondWord;
         if (wasAutoCapitalized) {
@@ -775,6 +806,114 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         final boolean isValid = maxFreq > 0;
         UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, secondWord,
                 isValid, timeStampInSeconds);
+    }
+
+    /**
+     * Boyboard typing history: the maximum frequency of [word] across every
+     * dictionary type except the user history dictionary, or
+     * {@link Dictionary#NOT_A_PROBABILITY} if the word is unknown to all of
+     * them. Used by the misspelling gate: a word that the user history
+     * dictionary learned before must not validate itself.
+     */
+    private int getFrequencyExcludingUserHistory(final String word) {
+        if (TextUtils.isEmpty(word)) return Dictionary.NOT_A_PROBABILITY;
+        int maxFreq = Dictionary.NOT_A_PROBABILITY;
+        for (DictionaryGroup dictionaryGroup : mDictionaryGroups) {
+            for (final String dictType : ALL_DICTIONARY_TYPES) {
+                if (Dictionary.TYPE_USER_HISTORY.equals(dictType)) continue;
+                final Dictionary dictionary = dictionaryGroup.getDict(dictType);
+                if (dictionary == null) continue;
+                final int tempFreq = dictionary.getFrequency(word);
+                if (tempFreq > maxFreq) maxFreq = tempFreq;
+            }
+        }
+        return maxFreq;
+    }
+
+    /**
+     * Boyboard typing history: frequency of [word] in the main dictionary
+     * across all locale groups, or {@link Dictionary#NOT_A_PROBABILITY}.
+     * Serves as the frequency lookup for
+     * {@link SpellingSimilarityGuard#findCloseMatch}.
+     */
+    private int getMainDictionaryFrequency(final String word) {
+        int maxFreq = Dictionary.NOT_A_PROBABILITY;
+        for (DictionaryGroup dictionaryGroup : mDictionaryGroups) {
+            final Dictionary dictionary = dictionaryGroup.getDict(Dictionary.TYPE_MAIN);
+            if (dictionary == null) continue;
+            final int tempFreq = dictionary.getFrequency(word);
+            if (tempFreq > maxFreq) maxFreq = tempFreq;
+        }
+        return maxFreq;
+    }
+
+    /**
+     * Boyboard typing history: one-shot background scan that flags pre-existing
+     * user history entries which look like misspellings (learned before the
+     * misspelling gate existed) so they show up in the skip log on the
+     * "Typing history" settings page. History entries marked isNotAWord are
+     * exactly the words that were unknown at commit time — the same population
+     * the gate blocks. Guarded by a marker file so it runs at most once; if any
+     * dictionary group's main dictionary is not ready yet, the scan is retried
+     * on the next main dictionary load instead of writing the marker.
+     */
+    private void backfillTypingHistorySkipLogIfNeeded(final Context context) {
+        if (!TypingHistorySkipLog.isInitialized()) return;
+        final File markerFile =
+                new File(context.getFilesDir(), "typing_history_backfill_v1.done");
+        if (markerFile.exists()) return;
+        if (!mBackfillRunning.compareAndSet(false, true)) return;
+        ExecutorUtils.getBackgroundExecutor(ExecutorUtils.KEYBOARD).execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    boolean scanComplete = true;
+                    for (DictionaryGroup dictionaryGroup : mDictionaryGroups) {
+                        final ExpandableBinaryDictionary historyDictionary =
+                                dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY);
+                        if (historyDictionary == null) continue;
+                        final Dictionary mainDictionary =
+                                dictionaryGroup.getDict(Dictionary.TYPE_MAIN);
+                        if (mainDictionary == null) {
+                            // Main dictionary still loading; retry on next load.
+                            scanComplete = false;
+                            continue;
+                        }
+                        final WordProperty[] wordProperties =
+                                historyDictionary.getWordPropertiesForSyncing();
+                        if (wordProperties == null) {
+                            scanComplete = false;
+                            continue;
+                        }
+                        for (final WordProperty wordProperty : wordProperties) {
+                            if (!wordProperty.mIsNotAWord) continue;
+                            final SpellingSimilarityGuard.CloseMatch closeMatch =
+                                    SpellingSimilarityGuard.findCloseMatch(
+                                            wordProperty.mWord,
+                                            mainDictionary::getFrequency,
+                                            SpellingSimilarityGuard.MIN_COMMON_FREQUENCY);
+                            if (closeMatch == null) continue;
+                            final long timestamp =
+                                    wordProperty.mProbabilityInfo.hasHistoricalInfo()
+                                            ? wordProperty.mProbabilityInfo.mTimestamp
+                                            : System.currentTimeMillis() / 1000;
+                            TypingHistorySkipLog.recordSkipped(
+                                    wordProperty.mWord, closeMatch.getWord(),
+                                    closeMatch.getDistance(), timestamp);
+                        }
+                    }
+                    if (scanComplete) {
+                        markerFile.getParentFile().mkdirs();
+                        markerFile.createNewFile();
+                        Log.i(TAG, "Typing history: misspelling backfill complete");
+                    }
+                } catch (final Exception e) {
+                    Log.w(TAG, "Typing history: misspelling backfill failed", e);
+                } finally {
+                    mBackfillRunning.set(false);
+                }
+            }
+        });
     }
 
     private void removeWord(final String dictName, final String word) {

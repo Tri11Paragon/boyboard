@@ -41,6 +41,7 @@ import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.common.InputPointers
 import org.futo.inputmethod.latin.inputlogic.InputLogic
 import org.futo.inputmethod.latin.settings.Settings
+import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewAccessor
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.actions.throwIfDebug
@@ -213,6 +214,9 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         if (context.isDirectBootUnlocked) onDeviceUnlocked()
 
         suggestionBlacklist.init()
+        // Boyboard typing history: enable the skipped-words log used by the
+        // misspelling gate and the "Typing history" settings page.
+        TypingHistorySkipLog.init(context.filesDir)
 
         helper.lifecycleScope.launch {
             GlobalIMEMessage.collect { message ->
