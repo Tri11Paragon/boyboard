@@ -56,6 +56,43 @@ data class TypingHistoryWordList(
     val scanTimedOut: Boolean,
 )
 
+/**
+ * Sort orders for the word list, in the order the words screen displays
+ * them ([USES] first — it is the default). [RECENT] is the canonical order
+ * [TypingHistoryStore.loadWords] returns; the words screen re-sorts the
+ * loaded list for the other modes (sorting in the UI keeps switching
+ * instant — no re-scan or re-classification).
+ */
+enum class TypingHistorySortMode {
+    /** Highest stored use count first; words without a count last, ties break alphabetically. */
+    USES,
+    /** Most recently used first; ties break alphabetically. */
+    RECENT,
+    /** Alphabetical, case-insensitive. */
+    ALPHABETICAL,
+}
+
+/**
+ * Sorts a copy of this list by [mode]. Stored counts and timestamps decay
+ * over time, so USES/RECENT order reflects recent behavior, not a lifetime
+ * ranking; words with no stored count sort as zero.
+ */
+fun List<TypingHistoryWord>.sortedByMode(mode: TypingHistorySortMode): List<TypingHistoryWord> =
+    when (mode) {
+        TypingHistorySortMode.USES ->
+            sortedWith(
+                compareByDescending<TypingHistoryWord> { it.useCount ?: 0 }
+                    .thenBy { it.word.lowercase() }
+            )
+        TypingHistorySortMode.RECENT ->
+            sortedWith(
+                compareByDescending<TypingHistoryWord> { it.lastUsedSeconds ?: 0L }
+                    .thenBy { it.word.lowercase() }
+            )
+        TypingHistorySortMode.ALPHABETICAL ->
+            sortedBy { it.word.lowercase() }
+    }
+
 /** Per-locale totals for the parent page's word-count lines. */
 data class TypingHistoryLocaleSummary(
     val locale: Locale,
@@ -179,10 +216,10 @@ object TypingHistoryStore {
     }
 
     /**
-     * All words learned for [locale], most recently used first. The
-     * enumeration goes through the dictionary's syncing API, which is
-     * lock-protected and time-bounded — safe to call next to a live
-     * keyboard.
+     * All words learned for [locale], classified, in [TypingHistorySortMode.RECENT]
+     * order (the words screen re-sorts for the other modes). The enumeration
+     * goes through the dictionary's syncing API, which is lock-protected and
+     * time-bounded — safe to call next to a live keyboard.
      */
     fun loadWords(context: Context, locale: Locale): TypingHistoryWordList {
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)

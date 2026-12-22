@@ -40,6 +40,7 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.toLocale
 import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog
+import org.futo.inputmethod.latin.uix.settings.DataStoreItem
 import org.futo.inputmethod.latin.uix.settings.Route
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
@@ -248,9 +249,12 @@ fun TypingHistoryScreen(
 }
 
 /**
- * The per-locale word list: words learned for [localeTag], newest first,
- * with their use count, last-used date, and — for words the gate flagged
- * as likely misspellings — the word they are one letter away from.
+ * The per-locale word list: words learned for [localeTag], sorted by use
+ * count by default (most-typed first — the decayed stored count is the
+ * best available signal of how much a word matters), with recent and
+ * alphabetical alternatives selectable on the page. Rows show the use
+ * count, last-used date, and — for words the gate flagged as likely
+ * misspellings — the word they are one letter away from.
  *
  * Dictionary words (already known to the main dictionaries — most of the
  * learned list, since it feeds frequency adaptation) are hidden by
@@ -300,6 +304,12 @@ fun TypingHistoryWordsScreen(
     // Session-scoped on purpose: the page is a review surface, not a
     // settings surface — each visit starts with dictionary words hidden.
     var showDictionaryWords by rememberSaveable { mutableStateOf(false) }
+    // Sort is session-scoped like the toggle: a review-surface view choice,
+    // not a setting. Re-sorting the loaded list is instant — no re-scan,
+    // no re-classification.
+    var sortMode by rememberSaveable {
+        mutableStateOf(TypingHistorySortMode.USES)
+    }
     var filter by remember { mutableStateOf("") }
     val loaded = wordList
     val visibleWords = if (loaded == null) {
@@ -308,6 +318,7 @@ fun TypingHistoryWordsScreen(
         loaded.words
             .filter { showDictionaryWords || !it.isDictionaryWord }
             .filter { it.word.contains(filter, ignoreCase = true) }
+            .sortedByMode(sortMode)
     }
 
     ScrollableList {
@@ -339,6 +350,16 @@ fun TypingHistoryWordsScreen(
                 checked = showDictionaryWords,
                 enabled = loaded != null && loaded.classificationAvailable,
                 onChange = { showDictionaryWords = it },
+            )
+            BoyboardRadioGroup(
+                title = stringResource(R.string.typing_history_sort_title),
+                options = TypingHistorySortMode.entries,
+                optionNames = listOf(
+                    stringResource(R.string.typing_history_sort_uses),
+                    stringResource(R.string.typing_history_sort_recent),
+                    stringResource(R.string.typing_history_sort_alphabetical),
+                ),
+                setting = DataStoreItem(sortMode) { sortMode = it },
             )
             if (visibleWords.isEmpty()) {
                 Tip(

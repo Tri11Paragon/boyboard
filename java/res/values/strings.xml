@@ -66,6 +66,10 @@
     <string name="typing_history_scan_timeout">Loading the word list timed out. Leave this page and come back to retry.</string>
     <string name="typing_history_classification_unavailable">The dictionary for this language could not be opened, so dictionary words cannot be separated out — showing everything.</string>
     <string name="typing_history_show_dictionary_words">Show dictionary words</string>
+    <string name="typing_history_sort_title">Sort by</string>
+    <string name="typing_history_sort_uses">Times typed</string>
+    <string name="typing_history_sort_recent">Recently used</string>
+    <string name="typing_history_sort_alphabetical">Alphabetical</string>
     <string name="typing_history_word_counts">%1$d learned · %2$d personal</string>
     <string name="typing_history_use_count">Typed %1$d×</string>
     <string name="typing_history_last_used">Last used %1$s</string>

@@ -94,6 +94,46 @@ class TypingHistoryClassificationTest {
     }
 
     @Test
+    fun `uses sort puts highest count first, missing counts last`() {
+        val words = listOf(
+            TypingHistoryWord("tiny", 100L, useCount = 1),
+            TypingHistoryWord("Alpha", 200L, useCount = 7),
+            TypingHistoryWord("omega", 300L, useCount = null),
+            TypingHistoryWord("zbrnq", 400L, useCount = 3),
+        )
+        val sorted = words.sortedByMode(TypingHistorySortMode.USES)
+        assertEquals(listOf("Alpha", "zbrnq", "tiny", "omega"), sorted.map { it.word })
+    }
+
+    @Test
+    fun `uses sort breaks ties alphabetically`() {
+        val words = listOf(
+            TypingHistoryWord("beta", 100L, useCount = 2),
+            TypingHistoryWord("Alpha", 400L, useCount = 2),
+            TypingHistoryWord("alpha", 200L, useCount = 2),
+        )
+        val sorted = words.sortedByMode(TypingHistorySortMode.USES)
+        assertEquals(listOf("Alpha", "alpha", "beta"), sorted.map { it.word })
+    }
+
+    @Test
+    fun `recent sort is most-recent-first and alphabetical sort is case-insensitive`() {
+        val words = listOf(
+            TypingHistoryWord("zbrnq", 100L, useCount = 9),
+            TypingHistoryWord("Alpha", 300L, useCount = 1),
+            TypingHistoryWord("beta", 200L, useCount = 5),
+        )
+        assertEquals(
+            listOf("Alpha", "beta", "zbrnq"),
+            words.sortedByMode(TypingHistorySortMode.RECENT).map { it.word },
+        )
+        assertEquals(
+            listOf("Alpha", "beta", "zbrnq"),
+            words.sortedByMode(TypingHistorySortMode.ALPHABETICAL).map { it.word },
+        )
+    }
+
+    @Test
     fun `locale summary carries totals for the parent page`() {
         val summary = TypingHistoryLocaleSummary(
             locale = Locale.forLanguageTag("en-CA"),
