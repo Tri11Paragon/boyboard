@@ -324,38 +324,45 @@ object TypingHistoryStore {
     }
 
     /**
-     * Removes [word] from [locale]'s learned dictionary and from the
-     * skipped-words log — a word the user forgot should not keep a flag
-     * pointing at it. The dictionary removal and the flush are queued on
-     * the keyboard executor; the log edit is synchronous.
+     * Forgets [word] from [locale]'s learned dictionary and drops it from
+     * the skipped-words log. Suspending: the blank-token path must scan
+     * the dictionary, so call from a background dispatcher (the removals
+     * themselves are queued on the keyboard executor).
+     *
+     * Blank tokens (whitespace-only — they render as ␣) are removed by
+     * ENUMERATION, not by guessing bytes: the stored token may be any
+     * whitespace character (tab, ideographic space, U+2000 family — all
+     * render identically), and the native remove matches code points
+     * exactly, so a guessed variant silently removes nothing (observed on
+     * device: a blank entry that survived its X). Scanning finds the real
+     * stored strings — the same scan that lists them — and removes every
+     * blank entry by its exact bytes. All blank entries go together: they
+     * are indistinguishable junk by definition.
      */
-    fun forgetWord(context: Context, locale: Locale, word: String) {
+    suspend fun forgetWord(context: Context, locale: Locale, word: String) {
         ensureSkipLog(context)
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
-        // Blank tokens: the display renders every whitespace-only token
-        // identically ("\u2810" placeholder), so the stored bytes may be a
-        // plain space, an NBSP, or another whitespace run that only LOOKS
-        // like what was displayed. Forgetting the displayed guess instead
-        // of the stored string would silently remove nothing (the native
-        // remove matches code points exactly) — observed on device as a
-        // blank entry that survived its X. Remove the raw string AND the
-        // plausible lookalikes; wrong guesses are harmless no-ops.
-        val variants = if (word.isBlank()) {
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "forgetWord: blank token (len=${word.length}), " +
-                        "removing whitespace variants")
+        if (word.isBlank()) {
+            val properties = dict.getAllWordProperties(WORD_SCAN_TIMEOUT_MS)
+            if (properties != null) {
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "forgetWord: removing all blank entries (trigger len=${word.length})")
+                }
+                for (prop in properties) {
+                    val stored = prop?.mWord ?: continue
+                    if (stored.isBlank()) {
+                        dict.removeUnigramEntryDynamically(stored)
+                    }
+                }
+            } else {
+                // Scan timed out; fall back to the most plausible bytes so
+                // the tap still does something.
+                dict.removeUnigramEntryDynamically(word)
+                dict.removeUnigramEntryDynamically(" ")
+                dict.removeUnigramEntryDynamically("\u00A0")
             }
-            // The raw string first, then plausible lookalikes: plain-space
-            // and NBSP fills at both the stored length and length 1.
-            // Wrong guesses are harmless native no-ops.
-            (listOf(word) + setOf(word.length, 1).filter { it > 0 }.flatMap { len ->
-                listOf(" ".repeat(len), "\u00A0".repeat(len))
-            }).distinct().filter { it.isNotEmpty() }
         } else {
-            listOf(word)
-        }
-        for (variant in variants) {
-            dict.removeUnigramEntryDynamically(variant)
+            dict.removeUnigramEntryDynamically(word)
         }
         dict.asyncFlushBinaryDictionary()
         TypingHistorySkipLog.remove(word)

@@ -254,6 +254,7 @@ fun TypingHistoryWordsScreen(
     localeTag: String,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val locale = localeTag.toLocale()
     val refreshCounter = remember { mutableIntStateOf(0) }
 
@@ -387,12 +388,18 @@ fun TypingHistoryWordsScreen(
                     },
                 ) {
                     IconButton(onClick = {
-                        TypingHistoryStore.forgetWord(context, locale, entry.word)
-                        // Optimistic removal: the dictionary edit is queued on
-                        // the keyboard executor; drop the row now so the list
-                        // never races the queue.
-                        loaded?.let {
-                            wordList = it.copy(words = it.words.filterNot { w -> w.word == entry.word })
+                        // forgetWord suspends (blank tokens need a dictionary
+                        // scan); the row drops only after the removal is
+                        // queued — optimistic hiding previously masked a
+                        // failed remove (a blank entry that survived its X).
+                        scope.launch {
+                            TypingHistoryStore.forgetWord(context, locale, entry.word)
+                            val current = wordList
+                            if (current != null) {
+                                wordList = current.copy(
+                                    words = current.words.filterNot { w -> w.word == entry.word }
+                                )
+                            }
                         }
                     }) {
                         Icon(
