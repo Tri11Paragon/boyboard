@@ -1,13 +1,9 @@
 package org.futo.inputmethod.latin.uix.settings.pages.typinghistory
 
-import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,7 +25,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -366,22 +361,31 @@ fun TypingHistoryWordsScreen(
                 )
             }
             visibleWords.forEach { entry ->
+                // Tap opens the personal-dictionary dialog prefilled with the
+                // EXACT stored string (keep permanently). The X is the row's
+                // only button: two adjacent touch targets, one destructive,
+                // was a mis-tap waiting to happen — and BoyboardRow's trailing
+                // content is a Box, so a second button STACKED on the first.
                 BoyboardRow(
-                    title = entry.word,
+                    title = TypingHistoryStore.displayWord(entry.word),
                     subtitle = wordSubtitle(entry, skipFlags[entry.word]),
+                    onClick = {
+                        navController.navigate(
+                            Route.PersonalDictWord(
+                                locale.toLanguageTag(),
+                                Json.encodeToString(
+                                    PersonalWord(
+                                        word = entry.word,
+                                        shortcut = null,
+                                        locale = locale.toString(),
+                                        frequency = 250,
+                                        appId = 0,
+                                    )
+                                ),
+                            )
+                        )
+                    },
                 ) {
-                    // Keep this word permanently: adds it to the user
-                    // dictionary (the Personal dictionary page's store),
-                    // which survives learned-history decay and clears.
-                    Icon(
-                        Icons.Default.Check,
-                        contentDescription = stringResource(R.string.typing_history_add_to_dictionary),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { addToPersonalDictionary(context, entry.word, locale) }
-                            .padding(12.dp),
-                    )
                     IconButton(onClick = {
                         TypingHistoryStore.forgetWord(context, locale, entry.word)
                         // Optimistic removal: the dictionary edit is queued on
@@ -412,27 +416,6 @@ private fun SensitivityDescription(text: String) {
         text,
         style = Typography.SmallMl,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-/**
- * Persists [word] in the user dictionary for [locale] — the same store the
- * Personal dictionary page manages — so the keyboard keeps suggesting it
- * permanently, independent of the learned dictionary (which decays and can
- * be cleared). Frequency 250 matches the personal-dictionary page's default.
- */
-internal fun addToPersonalDictionary(context: Context, word: String, locale: Locale) {
-    UserDictionaryIO(context).put(
-        listOf(
-            PersonalWord(
-                word = word,
-                shortcut = null,
-                locale = locale.toString(),
-                frequency = 250,
-                appId = 0,
-            )
-        ),
-        clear = false,
     )
 }
 

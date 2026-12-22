@@ -134,6 +134,18 @@ class TypingHistoryClassificationTest {
     }
 
     @Test
+    fun `blank tokens get a visible placeholder but keep their stored bytes`() {
+        // The placeholder is display-only: forgetting and dialog-prefill both
+        // use the raw stored string, so the X must remove exactly what is in
+        // the dictionary (a blank entry once survived its X because the
+        // native remove matches code points exactly).
+        assertEquals("zbrnq", TypingHistoryStore.displayWord("zbrnq"))
+        assertEquals("\u2423", TypingHistoryStore.displayWord(" "))
+        assertEquals("\u2423", TypingHistoryStore.displayWord("\u00A0"))
+        assertEquals("\u2423", TypingHistoryStore.displayWord("  "))
+    }
+
+    @Test
     fun `locale summary carries totals for the parent page`() {
         val summary = TypingHistoryLocaleSummary(
             locale = Locale.forLanguageTag("en-CA"),

@@ -167,6 +167,16 @@ object TypingHistoryStore {
     private const val WORD_SCAN_TIMEOUT_MS = 10_000L
 
     /**
+     * Display form of a stored token. Whitespace-only entries (the learned
+     * blank token) render as an open-box placeholder instead of an
+     * invisible string; the stored bytes are untouched, so [forgetWord]
+     * removes exactly what is in the dictionary and row taps prefill the
+     * personal-dictionary dialog with the real string.
+     */
+    fun displayWord(stored: String): String =
+        if (stored.isBlank()) "\u2423" else stored
+
+    /**
      * Extracts the locale from a learned-dictionary entry name
      * (`UserHistoryDictionary.<locale>.dict`), or null when the name is
      * not one. Name-only: the on-disk entry may be a single file OR a
@@ -322,7 +332,31 @@ object TypingHistoryStore {
     fun forgetWord(context: Context, locale: Locale, word: String) {
         ensureSkipLog(context)
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
-        dict.removeUnigramEntryDynamically(word)
+        // Blank tokens: the display renders every whitespace-only token
+        // identically ("\u2810" placeholder), so the stored bytes may be a
+        // plain space, an NBSP, or another whitespace run that only LOOKS
+        // like what was displayed. Forgetting the displayed guess instead
+        // of the stored string would silently remove nothing (the native
+        // remove matches code points exactly) — observed on device as a
+        // blank entry that survived its X. Remove the raw string AND the
+        // plausible lookalikes; wrong guesses are harmless no-ops.
+        val variants = if (word.isBlank()) {
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "forgetWord: blank token (len=${word.length}), " +
+                        "removing whitespace variants")
+            }
+            // The raw string first, then plausible lookalikes: plain-space
+            // and NBSP fills at both the stored length and length 1.
+            // Wrong guesses are harmless native no-ops.
+            (listOf(word) + setOf(word.length, 1).filter { it > 0 }.flatMap { len ->
+                listOf(" ".repeat(len), "\u00A0".repeat(len))
+            }).distinct().filter { it.isNotEmpty() }
+        } else {
+            listOf(word)
+        }
+        for (variant in variants) {
+            dict.removeUnigramEntryDynamically(variant)
+        }
         dict.asyncFlushBinaryDictionary()
         TypingHistorySkipLog.remove(word)
     }
