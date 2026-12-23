@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 import org.futo.voiceinput.shared.types.AudioRecognizerListener
 import org.futo.voiceinput.shared.types.MagnitudeState
 import org.futo.voiceinput.shared.ui.MicrophoneDeviceState
-import kotlin.math.pow
+import org.futo.voiceinput.shared.util.MagnitudeCurve
 
 /**
  * Boyboard: drives the embedded Marmalade STT engine through FUTO's voice-input
@@ -251,14 +251,11 @@ class SttRecognizer(
     /**
      * [SttEvent.Level.rmsDb] is the pre-gain mic level in dBFS (speech ~ -34..-49,
      * floor -100) — Boyboard's StreamingSession fix meters it before SoftAgc, whose
-     * boost would otherwise peg the circle near full scale. Convert to linear RMS and
-     * apply the same perceptual curve the whisper path used so the bubble animates
-     * consistently. Tuning point for on-device feel.
+     * boost would otherwise peg the circle near full scale. The dB->magnitude curve
+     * is the whisper path's, shared in [MagnitudeCurve] so both bubbles animate
+     * consistently and retune together. Tuning point for on-device feel.
      */
-    private fun dbToMagnitude(db: Float): Float {
-        val linear = 10.0f.pow(db / 20.0f)
-        return (1.0f - 0.1f.pow(24.0f * linear)).coerceIn(0.0f, 1.0f)
-    }
+    private fun dbToMagnitude(db: Float): Float = MagnitudeCurve.fromDb(db)
 
     /**
      * stt-core owns the mic, so there is no device to report; a neutral state keeps
@@ -281,7 +278,7 @@ class SttRecognizer(
                 .build()
             audioManager.requestAudioFocus(focusRequest!!)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(TAG, "Audio focus request failed", e)
         }
     }
 
@@ -292,7 +289,7 @@ class SttRecognizer(
                 (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it)
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(TAG, "Audio focus abandon failed", e)
         }
         focusRequest = null
     }

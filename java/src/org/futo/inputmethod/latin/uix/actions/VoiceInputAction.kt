@@ -363,8 +363,11 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
 
         // Boyboard: with no engine installed there is nothing to dictate
         // with — open the no-engine window, a guide to the engine picker,
-        // instead of a recognizer that can only fail.
-        if (BoyboardSpeech.isInitialized() && !BoyboardSpeech.hasInstalledEngine()) {
+        // instead of a recognizer that can only fail. NOT-initialized counts
+        // the same way: on a direct-boot-locked device init is deferred
+        // (BoyboardSpeech.init), manager() would throw, and the no-engine
+        // window is the honest answer until the graph exists.
+        if (!BoyboardSpeech.isInitialized() || !BoyboardSpeech.hasInstalledEngine()) {
             VoiceInputNoModelWindow()
         } else {
             // Boyboard: dictation runs on the embedded Marmalade STT engine

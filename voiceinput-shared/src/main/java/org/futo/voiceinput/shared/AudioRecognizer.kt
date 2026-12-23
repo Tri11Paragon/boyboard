@@ -40,6 +40,7 @@ import org.futo.voiceinput.shared.types.ModelLoader
 import org.futo.voiceinput.shared.ui.MicrophoneDeviceState
 import org.futo.voiceinput.shared.whisper.DecodingConfiguration
 import org.futo.voiceinput.shared.whisper.ModelManager
+import org.futo.voiceinput.shared.util.MagnitudeCurve
 import org.futo.voiceinput.shared.whisper.MultiModelRunConfiguration
 import org.futo.voiceinput.shared.whisper.MultiModelRunner
 import org.futo.voiceinput.shared.whisper.isBlankResult
@@ -401,7 +402,10 @@ class AudioRecognizer(
                 isMicBlocked = true
             }
 
-            val magnitude = (1.0f - 0.1f.pow(24.0f * rms))
+            // Boyboard: the curve lives in MagnitudeCurve (shared with
+            // SttRecognizer) so the two bubbles stay in lockstep; behavior
+            // identical to the previous inline expression.
+            val magnitude = MagnitudeCurve.fromLinear(rms)
 
             val state = if (hasTalked) {
                 MagnitudeState.TALKING

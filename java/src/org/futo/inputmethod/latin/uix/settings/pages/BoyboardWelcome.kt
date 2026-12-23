@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,7 +26,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.setSetting
@@ -74,6 +74,7 @@ val BoyboardWelcomeDismissed = SettingsKey(
 @Composable
 fun BoyboardWelcomeGate(main: @Composable () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val showWelcome = BoyboardSpeech.isInitialized()
             && !BoyboardSpeech.hasInstalledEngine()
             && !useDataStoreValue(BoyboardWelcomeDismissed)
@@ -82,7 +83,10 @@ fun BoyboardWelcomeGate(main: @Composable () -> Unit) {
         return
     }
     BoyboardWelcomeScreen(onFinished = {
-        runBlocking { context.setSetting(BoyboardWelcomeDismissed, true) }
+        // Not runBlocking: this fires on the UI thread and setSetting hits
+        // DataStore — blocking here is an ANR stake. Launch instead; the gate
+        // recomposes off the DataStore flow once the write lands.
+        scope.launch { context.setSetting(BoyboardWelcomeDismissed, true) }
     })
 }
 

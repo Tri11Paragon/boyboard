@@ -1,7 +1,12 @@
 package org.futo.voiceinput.shared
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.UserManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
@@ -29,7 +34,9 @@ import kotlinx.coroutines.launch
  *
  * Marmalade's app wired these with Hilt; :stt-core ships Hilt stripped (plain
  * constructors), so the app constructs and holds one set per process. Call [init]
- * once from the Application class (CrashLoggingApplication); it is idempotent.
+ * once from the Application class (CrashLoggingApplication); it is idempotent, and
+ * direct-boot aware: called before the user first unlocks, it defers to
+ * ACTION_USER_UNLOCKED and builds nothing until then.
  *
  * The four app-provided interfaces are implemented inline here:
  *  - [ModelFilesDir]   -> Context.filesDir (the installer makes the models/ subdir)
@@ -57,6 +64,9 @@ object BoyboardSpeech {
 
     @Volatile
     private var initialized = false
+
+    /** True while init is deferred to unlock and the USER_UNLOCKED receiver is armed. */
+    private var unlockReceiverArmed = false
 
     lateinit var settings: SpeechSettings
         private set
@@ -88,8 +98,41 @@ object BoyboardSpeech {
 
     @Synchronized
     fun init(context: Context) {
-        if (initialized) return
         val c = context.applicationContext
+        // Direct boot: until the user first unlocks, credential-encrypted storage
+        // (the settings DataStore, models under filesDir) is unavailable — touching
+        // it here would throw. FUTO gates the same things on this check
+        // (GeneralIME.onDeviceUnlocked et al.). Defer instead: arm a USER_UNLOCKED
+        // receiver that re-runs init once the storage exists. isInitialized stays
+        // false the whole time, so every gate that asks it (mic key, welcome screen)
+        // keeps degrading correctly until the graph exists.
+        if (!(c.getSystemService(Context.USER_SERVICE) as UserManager).isUserUnlocked) {
+            if (!unlockReceiverArmed) {
+                unlockReceiverArmed = true
+                Log.i(TAG, "Direct-boot locked; deferring STT engine init until unlock")
+                c.registerReceiver(
+                    object : BroadcastReceiver() {
+                        override fun onReceive(ctx: Context, intent: Intent) {
+                            ctx.unregisterReceiver(this)
+                            synchronized(this@BoyboardSpeech) {
+                                unlockReceiverArmed = false
+                            }
+                            init(ctx)
+                        }
+                    },
+                    IntentFilter(Intent.ACTION_USER_UNLOCKED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            }
+            return
+        }
+        initLocked(c)
+    }
+
+    /** The real graph build; only reachable once the device is unlocked. */
+    @Synchronized
+    private fun initLocked(c: Context) {
+        if (initialized) return
         val dataStore = c.sttDataStore
 
         settings = SpeechSettings(dataStore)
