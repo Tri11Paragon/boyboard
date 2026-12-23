@@ -838,4 +838,7 @@ Default is %1$s</string>
     <string name="voice_input_settings_recognition_language_specific_desc">Pin one language for every dictation:</string>
     <string name="voice_input_settings_recognition_language_row">Recognition language</string>
     <string name="voice_input_settings_recognition_language_row_desc">Auto-detect, follow the keyboard, or pin a language</string>
+    <string name="voice_input_settings_engine_developer">Developer engines</string>
+    <string name="voice_input_settings_engine_developer_desc">Show experimental engines in the catalog. They may be slow, big or rough — they are for trying things.</string>
+    <string name="voice_input_settings_engine_developer_banner">Developer engines are experimental. A developer engine stays selectable only while this is on.</string>
 </resources>

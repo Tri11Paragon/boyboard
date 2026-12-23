@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.marmalade.stt.install.SttEngineCatalog
+import org.futo.inputmethod.latin.uix.settings.Tip
 import app.marmalade.stt.data.SpeechPrefs
 import app.marmalade.stt.install.InstallState
 import kotlinx.coroutines.launch
@@ -74,6 +76,15 @@ import kotlin.math.roundToInt
  * .activeEngine — the same StateFlow SpeechEngineManager resolves its engine
  * choice from, so it updates live when another engine is picked. Engine ids
  * match stt-core's SttEngineCatalog; sizes are the catalog's file totals.
+ *
+ * Boyboard (#3/#4 of the approved work order): the page now lists the whole
+ * SttEngineCatalog instead of only the two Parakeets, gated by the
+ * developer-engines toggle (SpeechPrefs.developerEngines — the same store
+ * flag upstream uses, off by default). BoyboardSttEngineRow stays the single
+ * shared download/Use/In-use/Delete row (the welcome screen reuses it), so
+ * both surfaces get the new engines and identical behavior. Descriptions
+ * for engines beyond the two curated Parakeets come from the catalog's own
+ * string resources (stt-core strings_engines.xml).
  */
 
 // SttEngineCatalog ids. Kept as literals so this file does not depend on
@@ -103,22 +114,9 @@ val BoyboardSpeechEngineMenu = UserSettingsMenu(
     visibilityCheck = { useDataStoreValue(USE_SYSTEM_VOICE_INPUT) == false },
     settings = listOf(
         UserSetting(
-            name = R.string.voice_input_settings_engine_ultra_name,
+            name = R.string.voice_input_settings_engine_title,
         ) {
-            BoyboardSttEngineRow(
-                engineId = PARAKEET_ULTRA_ID,
-                displayName = stringResource(R.string.voice_input_settings_engine_ultra_name),
-                detail = stringResource(R.string.voice_input_settings_engine_ultra_detail),
-            )
-        },
-        UserSetting(
-            name = R.string.voice_input_settings_engine_small_name,
-        ) {
-            BoyboardSttEngineRow(
-                engineId = PARAKEET_110M_ID,
-                displayName = stringResource(R.string.voice_input_settings_engine_small_name),
-                detail = stringResource(R.string.voice_input_settings_engine_small_detail),
-            )
+            BoyboardCatalogEngines()
         },
         UserSetting(
             name = R.string.voice_input_settings_keep_ready,
@@ -132,6 +130,61 @@ val BoyboardSpeechEngineMenu = UserSettingsMenu(
         },
     )
 )
+
+/**
+ * The catalog's engines as rows, in catalog order: the two curated Parakeets
+ * first (hand-written strings, as before), then every other user engine, then
+ * the developer engines while the toggle is on. The toggle mirrors upstream's
+ * SettingsScreen.developerEngines: off by default; while off, a developer
+ * engine cannot run even as the stored choice (SttEngineCatalog.runnable).
+ */
+@Composable
+private fun BoyboardCatalogEngines() {
+    if (!BoyboardSpeech.isInitialized()) return
+    val prefsState by BoyboardSpeech.settings.prefs.collectAsState(initial = null)
+    val prefs = prefsState ?: return
+    val scope = rememberCoroutineScope()
+
+    BoyboardSttEngineRow(
+        engineId = PARAKEET_ULTRA_ID,
+        displayName = stringResource(R.string.voice_input_settings_engine_ultra_name),
+        detail = stringResource(R.string.voice_input_settings_engine_ultra_detail),
+    )
+    BoyboardSttEngineRow(
+        engineId = PARAKEET_110M_ID,
+        displayName = stringResource(R.string.voice_input_settings_engine_small_name),
+        detail = stringResource(R.string.voice_input_settings_engine_small_detail),
+    )
+
+    // Other user engines, catalog order; descriptions from stt-core's strings.
+    for (engine in SttEngineCatalog.engines) {
+        if (engine.id == PARAKEET_ULTRA_ID || engine.id == PARAKEET_110M_ID) continue
+        if (engine.developer) continue
+        BoyboardSttEngineRow(
+            engineId = engine.id,
+            displayName = engine.displayName,
+            detail = stringResource(engine.description),
+        )
+    }
+
+    if (prefs.developerEngines) {
+        Tip(stringResource(R.string.voice_input_settings_engine_developer_banner))
+        for (engine in SttEngineCatalog.engines) {
+            if (!engine.developer) continue
+            BoyboardSttEngineRow(
+                engineId = engine.id,
+                displayName = engine.displayName,
+                detail = stringResource(engine.description),
+            )
+        }
+    }
+
+    BoyboardToggleRow(
+        title = stringResource(R.string.voice_input_settings_engine_developer),
+        subtitle = stringResource(R.string.voice_input_settings_engine_developer_desc),
+        checked = prefs.developerEngines,
+    ) { on -> scope.launch { BoyboardSpeech.settings.setDeveloperEngines(on) } }
+}
 
 // internal: the first-run welcome (BoyboardWelcome.kt) reuses the row so
 // download/Use/In-use/Delete behave identically in both places.
