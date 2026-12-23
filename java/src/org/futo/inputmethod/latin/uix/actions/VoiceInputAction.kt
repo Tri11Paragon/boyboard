@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.futo.inputmethod.latin.ATLCompat
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.RECOGNITION_LANGUAGE_KEYBOARD
 import org.futo.inputmethod.latin.uix.ANIMATE_BUBBLE
 import org.futo.inputmethod.latin.uix.AUDIO_FOCUS
 import org.futo.inputmethod.latin.uix.Action
@@ -42,7 +43,9 @@ import org.futo.inputmethod.latin.uix.ResourceHelper
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
 import org.futo.inputmethod.latin.uix.VERBOSE_PROGRESS
+import org.futo.inputmethod.latin.RichInputMethodManager
 import org.futo.inputmethod.latin.uix.getSetting
+import org.futo.inputmethod.latin.uix.getSettingBlocking
 import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.settings.SettingsActivity
 import org.futo.inputmethod.latin.uix.utils.ModelOutputSanitizer
@@ -156,6 +159,20 @@ private class VoiceInputActionWindow(
 
         shouldPlaySounds = enableSound
 
+        // Recognition-language mode (Boyboard): "Keyboard language" hands the
+        // recognizer a provider for the IME's current subtype locale; the other
+        // modes pass null so the Marmalade store decides (pin or auto-detect).
+        // getSettingBlocking: the provider is called at session start, off the
+        // Compose snapshot machinery, in the IME process where DataStore lives.
+        val keyboardLocaleProvider: (() -> java.util.Locale?)? =
+            if (context.getSettingBlocking(RECOGNITION_LANGUAGE_KEYBOARD)) {
+                // Read live: a subtype switch while the window is open must be
+                // honored at the next session start.
+                { RichInputMethodManager.getInstance().currentSubtypeLocales.firstOrNull() }
+            } else {
+                null
+            }
+
         return RecognizerViewSettings(
             shouldShowInlinePartialResult = false,
             shouldShowVerboseFeedback = verboseFeedback,
@@ -174,7 +191,8 @@ private class VoiceInputActionWindow(
                 requestAudioFocus = requestAudioFocus,
                 canExpandSpace = canExpandSpace,
                 useVADAutoStop = useVAD
-            )
+            ),
+            keyboardLocale = keyboardLocaleProvider,
         )
     }
 

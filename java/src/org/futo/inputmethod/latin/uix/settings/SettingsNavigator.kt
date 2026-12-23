@@ -29,6 +29,7 @@ import org.futo.inputmethod.latin.uix.settings.pages.BlacklistScreenLite
 import org.futo.inputmethod.latin.uix.settings.pages.BoyboardCleanupMenu
 import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BoyboardReplacementDictionaryMenu
 import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BoyboardSnippetsMenu
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.RecognitionLanguageMenu
 import org.futo.inputmethod.latin.uix.settings.pages.BoyboardEndOfSpeechMenu
 import org.futo.inputmethod.latin.uix.settings.pages.BoyboardSpeechEngineMenu
 import org.futo.inputmethod.latin.uix.settings.pages.CreditsScreen
@@ -122,6 +123,7 @@ val SettingsMenus = listOf(
     BoyboardCleanupMenu,
     BoyboardReplacementDictionaryMenu,
     BoyboardSnippetsMenu,
+    RecognitionLanguageMenu,
     ActionsScreen,
     HelpMenu,
     MiscMenu,

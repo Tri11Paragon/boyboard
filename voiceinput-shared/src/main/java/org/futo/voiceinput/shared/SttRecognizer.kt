@@ -12,6 +12,7 @@ import androidx.lifecycle.LifecycleCoroutineScope
 import app.marmalade.stt.speech.ListenSurface
 import app.marmalade.stt.speech.SttErrorKind
 import app.marmalade.stt.speech.SttEvent
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,6 +67,15 @@ class SttRecognizer(
      * (the AUDIO_FOCUS key; surfaced as "Pause media while dictating").
      */
     private val requestAudioFocus: Boolean = true,
+
+    /**
+     * Recognition-language "Keyboard language" mode: supplies the IME's
+     * current subtype locale, or null for Auto-detect / pinned modes (the
+     * Marmalade store then decides via SpeechPrefs.languageFor, which reads
+     * recognitionLanguage — a pin applies automatically; AUTO means detect).
+     * Resolved per session in [startSession].
+     */
+    private val keyboardLocale: (() -> Locale?)? = null,
 ) {
     private companion object {
         private const val TAG = "SttRecognizer"
@@ -143,9 +153,15 @@ class SttRecognizer(
         terminalEmitted = false
 
         val manager = BoyboardSpeech.manager()
+        // Recognition language: a keyboard subtype hint per session only when
+        // the app layer is in "Keyboard language" mode (keyboardLocale != null);
+        // otherwise null lets the stored SpeechPrefs decide (pin or auto).
+        // Upstream applies a request language via forRequestLanguage: it never
+        // writes the stored choice, and routes/rebuilds the engine if needed.
+        val sessionLanguage = keyboardLocale?.invoke()?.toLanguageTag()
         sessionJob = lifecycleScope.launch {
             try {
-                manager.listen(ListenSurface.KEYBOARD).collect { event ->
+                manager.listen(ListenSurface.KEYBOARD, language = sessionLanguage).collect { event ->
                     // The engine may emit from a worker thread; listener callbacks drive
                     // Compose state, so hop to the main thread.
                     withContext(Dispatchers.Main.immediate) { handleEvent(event) }

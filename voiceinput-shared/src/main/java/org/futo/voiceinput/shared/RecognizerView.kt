@@ -21,6 +21,7 @@ import androidx.lifecycle.LifecycleCoroutineScope
 import org.futo.voiceinput.shared.types.AudioRecognizerListener
 import org.futo.voiceinput.shared.types.InferenceState
 import org.futo.voiceinput.shared.types.Language
+import java.util.Locale
 import org.futo.voiceinput.shared.types.MagnitudeState
 import org.futo.voiceinput.shared.ui.InnerRecognize
 import org.futo.voiceinput.shared.ui.MicrophoneDeviceState
@@ -38,7 +39,16 @@ data class RecognizerViewSettings(
 
     val modelRunConfiguration: MultiModelRunConfiguration,
     val decodingConfiguration: DecodingConfiguration,
-    val recordingConfiguration: RecordingSettings
+    val recordingConfiguration: RecordingSettings,
+
+    /**
+     * Boyboard: recognition-language "Keyboard language" mode — supplies the
+     * IME's current subtype locale per session, or null when the mode is
+     * Auto-detect or a pinned language (the Marmalade store then decides, via
+     * SpeechPrefs.languageFor). App-layer closure; voiceinput-shared never
+     * reads the keyboard's settings itself.
+     */
+    val keyboardLocale: (() -> Locale?)? = null,
 )
 
 private val VerboseAnnotations = hashMapOf(
@@ -248,6 +258,10 @@ class RecognizerView(
         // Honor the audio-focus setting the whisper path already had
         // (RecordingSettings.requestAudioFocus, the AUDIO_FOCUS key).
         requestAudioFocus = settings.recordingConfiguration.requestAudioFocus,
+        // Recognition-language "Keyboard language" mode: the app layer supplies
+        // the IME's current subtype locale (or null for the other modes); see
+        // SttRecognizer.sessionLanguage.
+        keyboardLocale = settings.keyboardLocale,
     )
 
     fun reset() {

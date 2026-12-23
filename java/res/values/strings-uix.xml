@@ -829,4 +829,13 @@ Default is %1$s</string>
     <string name="voice_input_settings_cleanup_dictionary_desc">Fix words dictation keeps getting wrong.</string>
     <string name="voice_input_settings_cleanup_snippets">Snippets</string>
     <string name="voice_input_settings_cleanup_snippets_desc">Say a trigger phrase to insert saved text, like your address.</string>
+    <string name="voice_input_settings_recognition_language_title">Recognition language</string>
+    <string name="voice_input_settings_recognition_language_help">Which language dictation listens for. Auto-detect lets the engine decide from your voice; Keyboard language follows whichever language your keyboard is set to right now; a pinned language always uses that one.</string>
+    <string name="voice_input_settings_recognition_language_auto">Auto-detect</string>
+    <string name="voice_input_settings_recognition_language_auto_desc">The engine decides from your voice. On the Ultra engine this is the usual choice.</string>
+    <string name="voice_input_settings_recognition_language_keyboard">Keyboard language</string>
+    <string name="voice_input_settings_recognition_language_keyboard_desc">Follow the language your keyboard is switched to. Switching the keyboard switches the dictation language on the next dictation.</string>
+    <string name="voice_input_settings_recognition_language_specific_desc">Pin one language for every dictation:</string>
+    <string name="voice_input_settings_recognition_language_row">Recognition language</string>
+    <string name="voice_input_settings_recognition_language_row_desc">Auto-detect, follow the keyboard, or pin a language</string>
 </resources>

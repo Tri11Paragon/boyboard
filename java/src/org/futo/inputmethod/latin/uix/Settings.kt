@@ -379,6 +379,17 @@ val SYSTEM_VOICE_INPUT_PACKAGE = SettingsKey(
     default = ""
 )
 
+// Boyboard: recognition language "Keyboard language" mode. When true, the
+// recognition-language pin (Marmalade's SpeechPrefs.recognitionLanguage) is
+// left at AUTO and SttRecognizer instead passes the IME's current subtype
+// locale per session (SpeechEngineManager.listen(language=...)). FUTO-side on
+// purpose: voiceinput-shared cannot see app settings, and keeping the
+// Marmalade key at AUTO keeps upstream merges collision-free.
+val RECOGNITION_LANGUAGE_KEYBOARD = SettingsKey(
+    key = booleanPreferencesKey("recognitionLanguageKeyboard"),
+    default = false
+)
+
 val USE_TRANSFORMER_FINETUNING = SettingsKey(
     key = booleanPreferencesKey("useTransformerFinetuning2"),
     default = false

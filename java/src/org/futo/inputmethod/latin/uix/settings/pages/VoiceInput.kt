@@ -20,6 +20,7 @@ import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.settings.DropDownPicker
 import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.uix.settings.UserSetting
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.RecognitionLanguageMenu
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
@@ -191,6 +192,25 @@ val VoiceInputMenu = UserSettingsMenu(
                 icon = { BoyboardRowIcon(R.drawable.boyboard_stop) },
                 onChange = { pauseMedia.setValue(it) },
             )
+        },
+
+        // Boyboard: recognition language (Marmalade #27) with a keyboard-aware
+        // twist — Auto-detect, Keyboard language (the subtype locale, passed
+        // per session via listen(language=...)), or a pinned language.
+        UserSetting(
+            name = R.string.voice_input_settings_recognition_language_row,
+            subtitle = R.string.voice_input_settings_recognition_language_row_desc,
+            visibilityCheck = visibilityCheckNotSystemVoiceInput,
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.voice_input_settings_recognition_language_row),
+                subtitle = stringResource(R.string.voice_input_settings_recognition_language_row_desc),
+                icon = { BoyboardRowIcon(R.drawable.icon_spellcheck) },
+                onClick = { navController?.navigate(RecognitionLanguageMenu.navPath) },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
         },
 
         UserSetting(
