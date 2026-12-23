@@ -14,8 +14,8 @@
 import java.util.zip.ZipFile
 
 plugins {
+    // AGP 9: Kotlin is built into the Android plugin (no kotlin.android plugin).
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 // One version feeds the runtime dependency AND the native headers/.so, so the
@@ -28,7 +28,8 @@ android {
     // and package layout stay verbatim (eases upstream syncs). No collision
     // with the app (org.futo.inputmethod.latin).
     namespace = "app.marmalade.stt"
-    compileSdk = 35
+    compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         minSdk = 28
@@ -82,14 +83,6 @@ android {
     // Pinned by Marmalade and load-bearing: with this NDK, AGP strips the ORT
     // .so files correctly (newer NDKs mis-strip them). Upstream STT's comment.
     ndkVersion = "26.3.11579264"
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
     testOptions {
         unitTests.isReturnDefaultValues = true
