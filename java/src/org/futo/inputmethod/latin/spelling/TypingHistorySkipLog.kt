@@ -63,6 +63,10 @@ object TypingHistorySkipLog {
      * @param count how many times this has been blocked/flagged.
      * @param firstTs seconds-since-epoch of the first block.
      * @param lastTs seconds-since-epoch of the most recent block.
+     * @param locale the dictionary locale the gate saw, as [Locale.toString] —
+     *   lets keep actions target the same locale instead of guessing. Null
+     *   on entries recorded before this field existed (keep falls back to
+     *   all-languages for those, the pre-field behavior).
      */
     @Serializable
     data class SkippedWord(
@@ -72,6 +76,7 @@ object TypingHistorySkipLog {
         val count: Int = 1,
         val firstTs: Long,
         val lastTs: Long,
+        val locale: String? = null,
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -117,18 +122,20 @@ object TypingHistorySkipLog {
         closestMatch: String,
         distance: Int,
         timestampSeconds: Long,
+        locale: String? = null,
     ) {
         if (file == null || word.isBlank()) return
 
         val existing = entries[word]
         val updated = if (existing == null) {
-            SkippedWord(word, closestMatch, distance, 1, timestampSeconds, timestampSeconds)
+            SkippedWord(word, closestMatch, distance, 1, timestampSeconds, timestampSeconds, locale)
         } else {
             existing.copy(
                 closestMatch = closestMatch,
                 distance = distance,
                 count = existing.count + 1,
                 lastTs = maxOf(existing.lastTs, timestampSeconds),
+                locale = locale ?: existing.locale,
             )
         }
         entries[word] = updated

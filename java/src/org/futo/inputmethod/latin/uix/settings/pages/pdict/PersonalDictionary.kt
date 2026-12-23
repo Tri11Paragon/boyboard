@@ -46,6 +46,8 @@ import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.uix.IMPORT_SETTINGS_REQUEST
 import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.PersonalWord
+import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog
+import org.futo.inputmethod.latin.uix.PersonalWordStore
 import org.futo.inputmethod.latin.uix.SettingsTextEdit
 import org.futo.inputmethod.latin.uix.UserDictionaryIO
 import org.futo.inputmethod.latin.uix.findActivity
@@ -164,7 +166,7 @@ fun WordPopupDialog(selectedWord: PersonalWord? = null, locale: Locale? = null) 
                         word = word.value,
                         shortcut = shortcut.value.ifEmpty { null },
                         locale = locale?.toString(),
-                        frequency = 250,
+                        frequency = PersonalWordStore.KEEP_FREQUENCY,
                         appId = 0,
                     )
 
@@ -173,6 +175,11 @@ fun WordPopupDialog(selectedWord: PersonalWord? = null, locale: Locale? = null) 
                             wordToAdd
                         ), clear = false
                     )
+                    // Kept words stop being "blocked": if the misspelling
+                    // gate refused this word before (or the backfill flagged
+                    // it), keeping it now clears its skip-log entry so the
+                    // blocked list stays truthful. No-op for plain adds.
+                    TypingHistorySkipLog.remove(word.value)
                     navController!!.navigateUp()
                 }, enabled = word.value.isNotBlank()) {
                     Text(stringResource(R.string.user_dict_settings_add_dialog_confirm))

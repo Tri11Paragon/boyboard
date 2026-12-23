@@ -46,7 +46,7 @@ import org.futo.inputmethod.latin.toLocale
 import org.futo.inputmethod.latin.spelling.TypingHistorySkipLog
 import org.futo.inputmethod.latin.uix.settings.DataStoreItem
 import org.futo.inputmethod.latin.uix.PersonalWord
-import org.futo.inputmethod.latin.uix.UserDictionaryIO
+import org.futo.inputmethod.latin.uix.PersonalWordStore
 import org.futo.inputmethod.latin.uix.settings.Route
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.settings.ScrollableList
@@ -375,12 +375,9 @@ fun TypingHistoryWordsScreen(
                             Route.PersonalDictWord(
                                 locale.toLanguageTag(),
                                 Json.encodeToString(
-                                    PersonalWord(
+                                    PersonalWordStore.newPersonalWord(
                                         word = entry.word,
-                                        shortcut = null,
-                                        locale = locale.toString(),
-                                        frequency = 250,
-                                        appId = 0,
+                                        locale = locale,
                                     )
                                 ),
                             )
@@ -494,7 +491,7 @@ fun TypingHistoryBlockedScreen(
     // Words already kept in the personal dictionary, so their rows show
     // "already kept" instead of offering a duplicate add.
     val personalWords = remember(refreshCounter.intValue) {
-        UserDictionaryIO(context).get().map { it.word }.toSet()
+        PersonalWordStore.keptWordSet(context)
     }
     var showForgetFlaggedDialog by remember { mutableStateOf(false) }
 
@@ -534,12 +531,15 @@ fun TypingHistoryBlockedScreen(
                                 Route.PersonalDictWord(
                                     null,
                                     Json.encodeToString(
-                                        PersonalWord(
+                                        // Locale-driven now: the skip log records
+                                        // the locale the gate saw, so keep targets
+                                        // that locale; pre-field entries fall back
+                                        // to all-languages (the old behavior).
+                                        PersonalWordStore.newPersonalWord(
                                             word = entry.word,
-                                            shortcut = null,
-                                            locale = null,
-                                            frequency = 250,
-                                            appId = 0,
+                                            locale = entry.locale?.let {
+                                                Locale.forLanguageTag(it.replace('_', '-'))
+                                            },
                                         )
                                     ),
                                 )

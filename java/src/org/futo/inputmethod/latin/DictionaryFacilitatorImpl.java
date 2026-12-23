@@ -799,7 +799,8 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                             word, this::getMainDictionaryFrequency, gateThreshold);
             if (closeMatch != null) {
                 TypingHistorySkipLog.recordSkipped(
-                        word, closeMatch.getWord(), closeMatch.getDistance(), timeStampInSeconds);
+                        word, closeMatch.getWord(), closeMatch.getDistance(), timeStampInSeconds,
+                        dictionaryGroup.mLocale.toString());
                 // Also purge any copy of this misspelling that was learned
                 // before the gate existed. Without this, a habitual
                 // misspelling already sitting in the history dictionary keeps
@@ -1070,7 +1071,8 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                                             : System.currentTimeMillis() / 1000;
                             TypingHistorySkipLog.recordSkipped(
                                     wordProperty.mWord, closeMatch.getWord(),
-                                    closeMatch.getDistance(), timestamp);
+                                    closeMatch.getDistance(), timestamp,
+                                    dictionaryGroup.mLocale.toString());
                         }
                     }
                     if (scanComplete) {
