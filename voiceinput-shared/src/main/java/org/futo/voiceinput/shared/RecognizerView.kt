@@ -245,6 +245,9 @@ class RecognizerView(
         context = context,
         lifecycleScope = lifecycleScope,
         listener = audioRecognizerListener,
+        // Honor the audio-focus setting the whisper path already had
+        // (RecordingSettings.requestAudioFocus, the AUDIO_FOCUS key).
+        requestAudioFocus = settings.recordingConfiguration.requestAudioFocus,
     )
 
     fun reset() {

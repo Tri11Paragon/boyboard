@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.getSystemService
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.ANIMATE_BUBBLE
+import org.futo.inputmethod.latin.uix.AUDIO_FOCUS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
@@ -171,6 +172,24 @@ val VoiceInputMenu = UserSettingsMenu(
                 checked = sound.value,
                 icon = { BoyboardRowIcon(R.drawable.boyboard_sound) },
                 onChange = { sound.setValue(it) },
+            )
+        },
+
+        // Boyboard: the STT path historically always took EXCLUSIVE audio focus
+        // (media paused for the whole session). AUDIO_FOCUS existed upstream for
+        // the whisper path; it now governs SttRecognizer too, surfaced here.
+        UserSetting(
+            name = R.string.voice_input_settings_pause_media,
+            subtitle = R.string.voice_input_settings_pause_media_subtitle,
+            visibilityCheck = visibilityCheckNotSystemVoiceInput,
+        ) {
+            val pauseMedia = useDataStore(AUDIO_FOCUS)
+            BoyboardToggleRow(
+                title = stringResource(R.string.voice_input_settings_pause_media),
+                subtitle = stringResource(R.string.voice_input_settings_pause_media_subtitle),
+                checked = pauseMedia.value,
+                icon = { BoyboardRowIcon(R.drawable.boyboard_stop) },
+                onChange = { pauseMedia.setValue(it) },
             )
         },
 

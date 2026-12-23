@@ -58,6 +58,14 @@ class SttRecognizer(
     private val context: Context,
     private val lifecycleScope: LifecycleCoroutineScope,
     private val listener: AudioRecognizerListener,
+
+    /**
+     * Whether to take transient audio focus for the session (pauses media).
+     * False keeps music playing — the mic hears it and quality drops. Same
+     * setting the whisper path honors via RecordingSettings.requestAudioFocus
+     * (the AUDIO_FOCUS key; surfaced as "Pause media while dictating").
+     */
+    private val requestAudioFocus: Boolean = true,
 ) {
     private companion object {
         private const val TAG = "SttRecognizer"
@@ -128,7 +136,7 @@ class SttRecognizer(
     private fun startSession() {
         // A fresh session supersedes any previous one.
         sessionJob?.cancel()
-        requestAudioFocus()
+        if (requestAudioFocus) takeAudioFocus()
         accumulated.clear()
         speechStarted = false
         lastPartial = ""
@@ -269,7 +277,7 @@ class SttRecognizer(
         deviceName = "",
     )
 
-    private fun requestAudioFocus() {
+    private fun takeAudioFocus() {
         abandonAudioFocus()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         try {

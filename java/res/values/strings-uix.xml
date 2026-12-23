@@ -582,6 +582,8 @@
     <string name="voice_input_settings_disable_builtin_voice_input">Disable built-in voice input</string>
     <string name="voice_input_settings_disable_builtin_voice_input_subtitle">Use voice input provided by external app</string>
     <string name="voice_input_settings_indication_sounds">Indication sounds</string>
+    <string name="voice_input_settings_pause_media">Pause media while dictating</string>
+    <string name="voice_input_settings_pause_media_subtitle">Music and other audio pause during voice input and resume after. Turn off to keep media playing — the microphone hears it and dictation quality drops.</string>
     <string name="voice_input_settings_indication_sounds_subtitle">Play a short sound on start and cancel</string>
     <string name="voice_input_settings_verbose_progress">Verbose progress</string>
     <string name="voice_input_settings_verbose_progress_subtitle">Display additional information, such as mic being used</string>
