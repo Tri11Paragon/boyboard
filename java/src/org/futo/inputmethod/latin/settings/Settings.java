@@ -334,6 +334,24 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
         }
     }
 
+    /**
+     * Boyboard typing history: the misspelling-gate threshold in effect right
+     * now — the user's chosen sensitivity mapped through
+     * {@link #readTypingHistoryGateThreshold} — or the conservative default
+     * ({@link SpellingSimilarityGuard#MIN_COMMON_FREQUENCY}) when settings
+     * have not been loaded yet (e.g. the one-shot backfill racing startup).
+     * Single owner of "which threshold applies": the learn-time gate and
+     * the backfill both resolve through this so they can never disagree
+     * (previously the backfill always used the default while a live user
+     * choice was in effect).
+     */
+    public static int currentTypingHistoryGateThreshold() {
+        final SettingsValues current = getInstance().getCurrent();
+        return current != null
+                ? current.mTypingHistoryGateThreshold
+                : SpellingSimilarityGuard.MIN_COMMON_FREQUENCY;
+    }
+
     public static boolean readFromBuildConfigIfGestureInputEnabled(final Resources res) {
         return res.getBoolean(R.bool.config_gesture_input_enabled_by_build_config);
     }

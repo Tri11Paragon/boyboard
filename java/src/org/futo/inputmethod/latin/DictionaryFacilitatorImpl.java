@@ -789,13 +789,11 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         // the "Typing history" settings page.
         if (getFrequencyExcludingUserHistory(word) == Dictionary.NOT_A_PROBABILITY) {
             // Boyboard typing history: the frequency threshold is user-tunable
-            // (Typing history page -> misspelling blocking sensitivity), read
-            // live from settings. Fall back to the default if settings have not
-            // been loaded yet.
-            final SettingsValues currentSettings = Settings.getInstance().getCurrent();
-            final int gateThreshold = currentSettings != null
-                    ? currentSettings.mTypingHistoryGateThreshold
-                    : SpellingSimilarityGuard.MIN_COMMON_FREQUENCY;
+            // (Typing history page -> misspelling blocking sensitivity).
+            // Settings.currentTypingHistoryGateThreshold() is the single owner
+            // of "which threshold applies" — the same resolver the backfill
+            // uses, so the gate and the skip log can never disagree.
+            final int gateThreshold = Settings.currentTypingHistoryGateThreshold();
             final SpellingSimilarityGuard.CloseMatch closeMatch =
                     SpellingSimilarityGuard.findCloseMatch(
                             word, this::getMainDictionaryFrequency, gateThreshold);
@@ -901,27 +899,63 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
      * (frequency adaptation for real words still works). Powers the
      * personal-word commit gate in Suggest. All lookups are exact-match
      * probes into in-memory tries — negligible per call.
+     *
+     * Case-insensitive across the as-typed / lower-cased / Capitalized
+     * variants (see caseVariantsForLookup): personal sources store their
+     * entries lower-cased, so a capitalized typed personal word is still
+     * personal.
      */
     @Override
     public boolean isPersonalWord(final String word) {
         if (TextUtils.isEmpty(word)) return false;
-        final String lowerCased = word.toLowerCase();
-        if (getMainDictionaryFrequency(word) != Dictionary.NOT_A_PROBABILITY
-                || getMainDictionaryFrequency(lowerCased) != Dictionary.NOT_A_PROBABILITY) {
-            return false;
+        // Case variants of the word, per locale group: as typed,
+        // lower-cased, and Capitalized. Personal sources store their
+        // entries lower-cased (addToUserHistory normalizes with the
+        // group's locale) while typed words arrive capitalized
+        // mid-sentence; probing only the typed form made the gate miss
+        // stored personal words, and a capitalized form could slip past
+        // the main-dictionary early-out. Variants are built with each
+        // group's own locale (never the default Locale — wrong on e.g.
+        // Turkish devices for dotted/dotless 'i').
+        final List<String> probes = new ArrayList<>(3);
+        for (DictionaryGroup dictionaryGroup : mDictionaryGroups) {
+            for (final String probe : caseVariantsForLookup(word, dictionaryGroup.mLocale)) {
+                if (!probes.contains(probe)) probes.add(probe);
+            }
+        }
+        for (final String probe : probes) {
+            if (getMainDictionaryFrequency(probe) != Dictionary.NOT_A_PROBABILITY) {
+                return false;
+            }
         }
         for (DictionaryGroup dictionaryGroup : mDictionaryGroups) {
             for (final String dictType : PERSONAL_SOURCE_DICT_TYPES) {
                 final Dictionary dictionary = dictionaryGroup.getDict(dictType);
                 if (dictionary == null) continue;
-                if (dictionary.getMaxFrequencyOfExactMatches(word) > 0) return true;
-                if (!lowerCased.equals(word)
-                        && dictionary.getMaxFrequencyOfExactMatches(lowerCased) > 0) {
-                    return true;
+                for (final String probe : probes) {
+                    if (dictionary.getMaxFrequencyOfExactMatches(probe) > 0) return true;
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Boyboard: the case variants of [word] to probe dictionary presence
+     * with: as typed, lower-cased, and Capitalized — built with [locale]
+     * (the dictionary group's own, never the default Locale) and
+     * {@link StringUtils#capitalizeFirstCodePoint(String, Locale)}.
+     * Duplicates removed; the typed form is always first. Pure string
+     * handling; no dictionary access.
+     */
+    private static List<String> caseVariantsForLookup(final String word, final Locale locale) {
+        final List<String> probes = new ArrayList<>(3);
+        probes.add(word);
+        final String lowerCased = word.toLowerCase(locale);
+        if (!probes.contains(lowerCased)) probes.add(lowerCased);
+        final String capitalized = StringUtils.capitalizeFirstCodePoint(lowerCased, locale);
+        if (!probes.contains(capitalized)) probes.add(capitalized);
+        return probes;
     }
 
     /**
@@ -1020,11 +1054,15 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                         }
                         for (final WordProperty wordProperty : wordProperties) {
                             if (!wordProperty.mIsNotAWord) continue;
+                            // Same threshold resolver as the learn-time gate:
+                            // the backfill reports what the gate WOULD block,
+                            // under the user's current sensitivity, not a frozen
+                            // default.
                             final SpellingSimilarityGuard.CloseMatch closeMatch =
                                     SpellingSimilarityGuard.findCloseMatch(
                                             wordProperty.mWord,
                                             mainDictionary::getFrequency,
-                                            SpellingSimilarityGuard.MIN_COMMON_FREQUENCY);
+                                            Settings.currentTypingHistoryGateThreshold());
                             if (closeMatch == null) continue;
                             final long timestamp =
                                     wordProperty.mProbabilityInfo.hasHistoricalInfo()
