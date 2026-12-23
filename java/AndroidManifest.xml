@@ -81,12 +81,18 @@
         -->
 
         <!-- Activities -->
+        <!-- Boyboard: this activity opts out of predictive back — the settings NavHost
+             uses instant transitions (Enter/Exit None), so navigation-compose's
+             predictive-back cross-fade renders the outgoing screen semi-transparent
+             OVER the already-shown previous screen (double-rendered text, shrink-to-
+             center). Predictive back stays on for the rest of the app. -->
         <activity android:name=".uix.settings.SettingsActivity"
              android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
              android:icon="@mipmap/ic_launcher"
              android:roundIcon="@mipmap/ic_launcher_round"
              android:launchMode="singleTask"
              android:noHistory="false"
+             android:enableOnBackInvokedCallback="false"
              android:configChanges="orientation|screenLayout|screenSize|keyboardHidden|keyboard|uiMode|density"
              android:exported="true">
             <intent-filter>
