@@ -796,4 +796,37 @@ Default is %1$s</string>
     <string name="personal_dictionary_delete_additional_file">Delete extra dictionary file?</string>
     <!-- %1$s will be replaced with the custom dictionary name -->
     <string name="personal_dictionary_delete_additional_file_text">%1$s will be deleted</string>
+    <!-- Boyboard: replacement dictionary + snippets editors (ported from Marmalade STT, MIT) -->
+    <string name="cleanup_dictionary">Replacement dictionary</string>
+    <string name="cleanup_dictionary_help">Each rule turns a word or phrase the app keeps getting wrong into what you meant.\n\n• Matches whole words in any case: \u201Cteh\u201D matches \u201CTeh\u201D but not \u201Ctehran\u201D.\n• A capital letter on the right side is kept as written. Otherwise the case follows what was heard: \u201CTeh\u201D becomes \u201CThe\u201D.\n• Leave the right side empty to delete the phrase.\n• When rules overlap, the longest match wins.</string>
+    <string name="cleanup_dictionary_empty">No rules yet. Add one to fix a word dictation keeps getting wrong.</string>
+    <string name="cleanup_dictionary_add">Add rule</string>
+    <string name="cleanup_dictionary_edit">Edit rule</string>
+    <string name="cleanup_dictionary_from">What\'s heard</string>
+    <string name="cleanup_dictionary_to">Write instead</string>
+    <string name="cleanup_dictionary_to_hint">Leave empty to delete the phrase.</string>
+    <string name="cleanup_dictionary_from_breaks_export">Can\'t contain \u201C-&gt;\u201D or start with \u201C#\u201D.</string>
+    <string name="cleanup_dictionary_replaces">Replaces your rule for \u201C%1$s\u201D.</string>
+    <string name="cleanup_dictionary_deleted">(deleted)</string>
+    <string name="cleanup_import">Import</string>
+    <string name="cleanup_export">Copy all</string>
+    <string name="cleanup_import_title">Import rules</string>
+    <string name="cleanup_import_help">Paste one rule per line, as wrong -&gt; right. Lines starting with # are ignored. A rule for a word you already have replaces it.</string>
+    <string name="cleanup_import_field">Rules</string>
+    <string name="cleanup_import_none">No rules found yet.</string>
+    <string name="cleanup_import_found">%1$d rule(s) found.</string>
+    <string name="cleanup_import_skipped">%1$d line(s) aren\'t rules and will be skipped.</string>
+    <string name="cleanup_save">Save</string>
+    <string name="cleanup_snippets">Snippets</string>
+    <string name="cleanup_snippets_help">Say a trigger phrase and it\'s replaced by your saved text, exactly as written, line breaks included.\n\n• Triggers match whole words in any case: \u201Cmy email\u201D matches \u201CMy email\u201D but not \u201Cmy emailing\u201D.\n• Nothing else changes the saved text: no filler removal, commands or capitals.\n• Said on its own, only the saved text is inserted.</string>
+    <string name="cleanup_snippets_empty">No snippets yet. Save text you often need, like your address.</string>
+    <string name="cleanup_snippets_add">Add snippet</string>
+    <string name="cleanup_snippets_edit">Edit snippet</string>
+    <string name="cleanup_snippets_trigger">Trigger phrase</string>
+    <string name="cleanup_snippets_text">Text to insert</string>
+    <string name="cleanup_snippets_replaces">Replaces your snippet for \u201C%1$s\u201D.</string>
+    <string name="voice_input_settings_cleanup_dictionary">Replacement dictionary</string>
+    <string name="voice_input_settings_cleanup_dictionary_desc">Fix words dictation keeps getting wrong.</string>
+    <string name="voice_input_settings_cleanup_snippets">Snippets</string>
+    <string name="voice_input_settings_cleanup_snippets_desc">Say a trigger phrase to insert saved text, like your address.</string>
 </resources>

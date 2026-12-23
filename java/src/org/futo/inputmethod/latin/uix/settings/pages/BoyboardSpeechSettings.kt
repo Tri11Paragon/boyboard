@@ -41,10 +41,17 @@ import app.marmalade.stt.speech.EndWords
 import app.marmalade.stt.speech.Patience
 import app.marmalade.stt.speech.SessionOptions
 import app.marmalade.stt.textproc.TextProcConfig
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.ArrowForward
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
+import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRowIcon
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BoyboardReplacementDictionaryMenu
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BoyboardSnippetsMenu
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardSliderRow
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardToggleRow
 import org.futo.inputmethod.latin.uix.settings.UserSetting
@@ -391,6 +398,36 @@ val BoyboardCleanupMenu = UserSettingsMenu(
                 checkedOf = { it.capitalizeSentences },
                 setTo = { on -> BoyboardSpeech.textProcSettings.setCapitalizeSentences(on) },
             )
+        },
+        // Boyboard: the dictionary and snippet editors (ported from Marmalade;
+        // the toggles above gate them at recognition time, these manage the
+        // entries). Nav rows like VoiceInput.kt's — the same inline
+        // visibilityCheck, for the same class-init cycle reason.
+        UserSetting(
+            name = R.string.voice_input_settings_cleanup_dictionary,
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.voice_input_settings_cleanup_dictionary),
+                subtitle = stringResource(R.string.voice_input_settings_cleanup_dictionary_desc),
+                icon = { BoyboardRowIcon(R.drawable.icon_spellcheck) },
+                onClick = { navController?.navigate(BoyboardReplacementDictionaryMenu.navPath) },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
+        UserSetting(
+            name = R.string.voice_input_settings_cleanup_snippets,
+        ) {
+            val navController = LocalNavController.current
+            BoyboardRow(
+                title = stringResource(R.string.voice_input_settings_cleanup_snippets),
+                subtitle = stringResource(R.string.voice_input_settings_cleanup_snippets_desc),
+                icon = { BoyboardRowIcon(R.drawable.icon_spellcheck) },
+                onClick = { navController?.navigate(BoyboardSnippetsMenu.navPath) },
+            ) {
+                Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
         },
     )
 )

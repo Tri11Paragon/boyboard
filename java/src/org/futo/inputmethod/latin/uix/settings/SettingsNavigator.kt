@@ -27,6 +27,8 @@ import org.futo.inputmethod.latin.uix.settings.pages.AlreadyPaidDialog
 import org.futo.inputmethod.latin.uix.settings.pages.BlacklistScreen
 import org.futo.inputmethod.latin.uix.settings.pages.BlacklistScreenLite
 import org.futo.inputmethod.latin.uix.settings.pages.BoyboardCleanupMenu
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BoyboardReplacementDictionaryMenu
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BoyboardSnippetsMenu
 import org.futo.inputmethod.latin.uix.settings.pages.BoyboardEndOfSpeechMenu
 import org.futo.inputmethod.latin.uix.settings.pages.BoyboardSpeechEngineMenu
 import org.futo.inputmethod.latin.uix.settings.pages.CreditsScreen
@@ -118,6 +120,8 @@ val SettingsMenus = listOf(
     BoyboardSpeechEngineMenu,
     BoyboardEndOfSpeechMenu,
     BoyboardCleanupMenu,
+    BoyboardReplacementDictionaryMenu,
+    BoyboardSnippetsMenu,
     ActionsScreen,
     HelpMenu,
     MiscMenu,
