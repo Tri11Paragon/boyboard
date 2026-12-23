@@ -189,4 +189,9 @@ val checkNativeLicenses = tasks.register<NativeLicenseGuard>("checkNativeLicense
     description = "Fail if any .so in the built AAR contains espeak/piper strings (no GPL, D3)."
     aarDir.set(layout.buildDirectory.dir("outputs/aar"))
 }
-tasks.matching { it.name == "assemble" }.configureEach { finalizedBy(checkNativeLicenses) }
+// Bundle* tasks produce the AAR in dependency-graph builds (the app's
+// assembleUnstableRelease never runs :stt-core:assemble) — cover both, or the
+// guard silently skips every real release build (caught 2026-12-23: it had
+// only ever run during the Phase 1 direct module build).
+tasks.matching { it.name == "assemble" || it.name.startsWith("bundle") }
+    .configureEach { finalizedBy(checkNativeLicenses) }
