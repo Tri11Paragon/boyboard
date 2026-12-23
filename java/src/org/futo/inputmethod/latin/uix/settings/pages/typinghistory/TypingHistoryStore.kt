@@ -229,13 +229,6 @@ object TypingHistoryStore {
             Log.w(TAG, "listLocales: listFiles() returned null for ${filesDir.absolutePath}")
             return emptyList()
         }
-        // Boyboard diagnostic (debug builds only): dump the whole directory so
-        // logcat shows exactly what the keyboard has written and where — not
-        // just the subset matching the history-dictionary naming.
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "listLocales: filesDir=${filesDir.absolutePath} (${allFiles.size} entries): " +
-                    allFiles.joinToString(", ") { it.name + "/" + it.length() })
-        }
         // Name-based match only — the entry is frequently a DIRECTORY
         // (multi-record binary dictionary format), not a regular file.
         val locales = allFiles.mapNotNull { file -> dictLocaleFromName(file.name) }
@@ -252,19 +245,6 @@ object TypingHistoryStore {
      */
     fun loadWords(context: Context, locale: Locale): TypingHistoryWordList {
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
-        // Boyboard diagnostic (debug builds only): which file on disk does this
-        // dictionary correspond to, and does that file actually exist?
-        if (BuildConfig.DEBUG) {
-            val dir = context.filesDir
-            val expected = if (dir != null) {
-                java.io.File(dir, DICT_FILE_PREFIX + locale.toString() + DICT_FILE_SUFFIX)
-            } else {
-                null
-            }
-            Log.d(TAG, "loadWords: $locale -> ${expected?.absolutePath} " +
-                    "exists=${expected?.exists()} isFile=${expected?.isFile} " +
-                    "isDirectory=${expected?.isDirectory}")
-        }
         // Generous timeout + explicit null handling: a full scan of a large
         // learned dictionary can take well over the 100ms the syncing API
         // allows, and giving up that early is what made the page look empty.
