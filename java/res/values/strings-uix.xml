@@ -841,4 +841,10 @@ Default is %1$s</string>
     <string name="voice_input_settings_engine_developer">Developer engines</string>
     <string name="voice_input_settings_engine_developer_desc">Show experimental engines in the catalog. They may be slow, big or rough — they are for trying things.</string>
     <string name="voice_input_settings_engine_developer_banner">Developer engines are experimental. A developer engine stays selectable only while this is on.</string>
+    <string name="ort_tuning">Runtime tuning</string>
+    <string name="ort_tuning_desc">ONNX Runtime thread spinning and core pinning, for measuring. Applies to the next engine load.</string>
+    <string name="ort_tuning_default">Default (%1$s)</string>
+    <string name="ort_tuning_cpu">CPU</string>
+    <string name="ort_tuning_no_spinning">no spinning</string>
+    <string name="ort_tuning_pinned">pinned to fast cores</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.Role
+import app.marmalade.stt.speech.OrtTuning
 import app.marmalade.stt.install.SttEngineCatalog
 import org.futo.inputmethod.latin.uix.settings.Tip
 import app.marmalade.stt.data.SpeechPrefs
@@ -184,6 +191,85 @@ private fun BoyboardCatalogEngines() {
         subtitle = stringResource(R.string.voice_input_settings_engine_developer_desc),
         checked = prefs.developerEngines,
     ) { on -> scope.launch { BoyboardSpeech.settings.setDeveloperEngines(on) } }
+
+    // ORT tuning (upstream's Settings → Developer → Runtime tuning, #31): the
+    // preset id is stored via setOrtTuning; SpeechEngineManager.tuningFor
+    // applies it at the next engine load. Same presets, labels and default
+    // handling as upstream's dialog (DEFAULT clears the stored override).
+    if (prefs.developerEngines) {
+        BoyboardOrtTuningRow(prefs)
+    }
+}
+
+/** Upstream's label for a tuning: "CPU", "CPU, no spinning", "CPU, no spinning, pinned to fast cores". */
+@Composable
+private fun ortTuningLabel(tuning: OrtTuning): String {
+    val parts = buildList {
+        add(stringResource(R.string.ort_tuning_cpu))
+        if (!tuning.spinning) add(stringResource(R.string.ort_tuning_no_spinning))
+        if (tuning.pin) add(stringResource(R.string.ort_tuning_pinned))
+    }.joinToString(", ")
+    return if (tuning == OrtTuning.DEFAULT) {
+        stringResource(R.string.ort_tuning_default, parts)
+    } else {
+        parts
+    }
+}
+
+@Composable
+private fun BoyboardOrtTuningRow(prefs: SpeechPrefs) {
+    val scope = rememberCoroutineScope()
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val selected = (prefs.ortTuningId?.let { OrtTuning.parse(it) } ?: OrtTuning.DEFAULT).id
+
+    BoyboardRow(
+        title = stringResource(R.string.ort_tuning),
+        subtitle = ortTuningLabel(OrtTuning.parse(selected) ?: OrtTuning.DEFAULT),
+        onClick = { choosing = true },
+    )
+    if (choosing) {
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text(stringResource(R.string.ort_tuning)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .selectableGroup()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    for (preset in OrtTuning.PRESETS) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = preset.id == selected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        scope.launch {
+                                            BoyboardSpeech.settings.setOrtTuning(
+                                                preset.id.takeIf { it != OrtTuning.DEFAULT.id },
+                                            )
+                                        }
+                                        choosing = false
+                                    },
+                                )
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = preset.id == selected, onClick = null)
+                            Spacer(Modifier.width(16.dp))
+                            Text(ortTuningLabel(preset), style = Typography.Body.Medium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { choosing = false }) {
+                    Text(stringResource(R.string.voice_input_settings_cancel))
+                }
+            },
+        )
+    }
 }
 
 // internal: the first-run welcome (BoyboardWelcome.kt) reuses the row so
