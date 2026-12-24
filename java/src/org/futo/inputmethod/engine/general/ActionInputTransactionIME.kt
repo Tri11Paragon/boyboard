@@ -1,6 +1,7 @@
 package org.futo.inputmethod.engine.general
 
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import org.futo.inputmethod.engine.IMEHelper
 import org.futo.inputmethod.engine.IMEInterface
 import org.futo.inputmethod.event.Event
@@ -100,12 +101,23 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         )
         helper.endInputTransaction(this)
         (ic as? InputConnectionInternalComposingWrapper)?.send()
+        // Boyboard: re-arm cursor tracking. This transaction ran its whole life on
+        // composing-simulated commits, which arrive as onUpdateSelection only when the
+        // app itself echoes them. If the app CONSUMED the draft meanwhile (the classic
+        // case: a chat app clearing its message box on send, mid-dictation), the next
+        // session's stale prevSelection matches nothing and cursor tracking starts
+        // blind (-1:-1) — with the experimental composing IC that means its later
+        // updates get silently dropped (logcat shows commitText() with no ack) and
+        // insertion appears dead. An immediate request here re-establishes the
+        // monitor and resyncs the saved selection from the editor's real state.
+        ic?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)
     }
 
     override fun cancel() {
         helper.requestCursorUpdate()
         commit(partialText)
         (ic as? InputConnectionInternalComposingWrapper)?.send()
+        ic?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)
     }
 
     fun ensureFinished() {
