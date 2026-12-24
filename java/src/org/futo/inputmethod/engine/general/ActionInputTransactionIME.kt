@@ -91,6 +91,16 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
     // which the app demonstrably still renders). Partials are cumulative, so
     // after the switch only the delta since the last committed partial is sent.
     private var composingBroken = false
+
+    /**
+     * Delta-mode baseline as a cumulative prefix of the engine's partials:
+     * everything before [segmentStart] is DELIVERED (frozen — its words went
+     * out with sent messages); everything from [segmentStart] to the end of
+     * [segmentCommitted] is what we have put in the CURRENT editor box and
+     * may still be corrected (engine re-decodes rewrite its own recent words).
+     */
+    private var segmentStart = 0
+    private var segmentCommitted = ""
     private var lastCommitted = ""
     private var everReadable = false
 
@@ -117,18 +127,27 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
      * live connection per write, exactly like the typing path
      * (RichInputConnection.updateConnection does before every operation).
      */
+    /** Punctuation-only residue: sentence-end polish with no new words. */
+    private fun isPunctuationOrSpace(c: Char): Boolean =
+        c == '.' || c == ',' || c == '!' || c == '?' || c == ';' || c == ':' ||
+            c == ' ' || c == '\n' || c == '\t' || c == '"' || c == '\'' || c == '’' || c == '-'
+
     private fun liveConnection(): android.view.inputmethod.InputConnection? {
         val live = helper.getCurrentInputConnection() ?: ic
         val liveHash = live?.hashCode()
         if (liveHash != lastLiveIc) {
-            // The app rebuilt its editor again (another send). Our previously
-            // committed words left with the old buffer — they are DELIVERED
-            // (sent as the message). lastCommitted stays frozen as the
-            // delivered baseline: suffix extensions flow into the fresh box,
-            // revisions of the delivered prefix are dropped.
-            if (lastLiveIc != null && lastCommitted.isNotEmpty()) {
+            // The app rebuilt its editor again (another send). Everything we
+            // had put in the old box left with it — DELIVERED as the message.
+            // Start a fresh segment at the current cumulative position:
+            // post-send words land alone in the fresh box, corrections still
+            // apply within the segment, and the previous sentence's trailing
+            // polish (a period arriving after the send) is not re-typed into
+            // the new one.
+            if (lastLiveIc != null && partialText.length > segmentStart) {
+                segmentStart = partialText.length
+                segmentCommitted = ""
                 if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                    android.util.Log.w("VoiceInputTxn", "live ic changed $lastLiveIc -> $liveHash; delivered text frozen at len=${lastCommitted.length}")
+                    android.util.Log.w("VoiceInputTxn", "live ic changed $lastLiveIc -> $liveHash; new segment from ${partialText.length} (delivered frozen)")
                 }
             }
             lastLiveIc = liveHash
@@ -173,23 +192,59 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 }
             }
         } else {
-            // Revisions policy: only extensions of the delivered text commit.
-            // A partial that rewrites delivered words (engine mid-stream
-            // correction, or punctuation polish after an utterance ends) is
-            // dropped; the baseline advances silently so subsequent new words
-            // still flow. Nothing is ever deleted: delivered text is not ours
-            // to touch, and after a send it is not in the box anyway.
-            if (partialText.startsWith(lastCommitted)) {
-                val tail = partialText.substring(lastCommitted.length)
+            // Segment-aware delta mode. The engine's partials are cumulative;
+            // map them onto segments: [0, segmentStart) = delivered (frozen,
+            // went out with sends), [segmentStart, …) = the current box.
+            if (partialText.length <= segmentStart) {
+                return
+            }
+            val segmentText = partialText.substring(segmentStart)
+
+            if (segmentCommitted.isEmpty()) {
+                // Segment head: hold back sentence-end polish that belongs to
+                // the DELIVERED text (the period after a send-completed
+                // sentence). Commit once real words appear; skip pure
+                // punctuation so the fresh box does not start with ". ".
+                val firstWord = segmentText.indexOfFirst { !isPunctuationOrSpace(it) }
+                if (firstWord < 0) {
+                    segmentCommitted = segmentText
+                    return
+                }
+                segmentStart += firstWord
+                val head = segmentText.substring(firstWord)
+                commitDelta(head)
+                segmentCommitted = head
+                lastCommitted = partialText
+                return
+            }
+
+            if (segmentText.startsWith(segmentCommitted)) {
+                // Extension of this segment: append the new words.
+                val tail = segmentText.substring(segmentCommitted.length)
                 if (tail.isNotEmpty()) {
                     commitDelta(tail)
-                    lastCommitted = partialText
-                }
-            } else {
-                if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                    android.util.Log.d("VoiceInputTxn", "revision dropped (delivered len=${lastCommitted.length}, partial len=${partialText.length})")
+                    segmentCommitted = segmentText
                 }
                 lastCommitted = partialText
+            } else {
+                // The engine rewrote its own recent words within this segment
+                // ("prove" -> "process"): correct them in place. Only the
+                // segment's own committed tail is touched — delivered text and
+                // the rest of the box are never modified.
+                val common = segmentText.commonPrefixWith(segmentCommitted)
+                try {
+                    liveConnection()?.deleteSurroundingText(segmentCommitted.length - common.length, 0)
+                } catch (e: Exception) {
+                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                        android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
+                    }
+                }
+                val tail = segmentText.substring(common.length)
+                commitDelta(tail)
+                segmentCommitted = segmentText
+                if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                    android.util.Log.d("VoiceInputTxn", "segment correction: rewrote last ${segmentCommitted.length - common.length} chars")
+                }
             }
         }
 
@@ -201,14 +256,25 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         helper.requestCursorUpdate()
         isFinished = true
         if (composingBroken) {
-            // Same revisions policy as partials: the stop-time Final usually
-            // differs from the last partial by punctuation polish only. If it
-            // extends the delivered text, append the suffix (e.g. the final
-            // period); any rewrite of delivered words is dropped.
-            if (text.startsWith(lastCommitted)) {
-                commitDelta(text.substring(lastCommitted.length))
+            // Stop-time Final, segment-aware: append this segment's new suffix
+            // (the final period, or words decoded after the last partial);
+            // corrections of the segment are applied in place; anything before
+            // segmentStart is delivered and never touched.
+            if (text.length > segmentStart) {
+                val segmentText = text.substring(segmentStart)
+                val common = segmentText.commonPrefixWith(segmentCommitted)
+                if (common.length < segmentCommitted.length) {
+                    try {
+                        liveConnection()?.deleteSurroundingText(segmentCommitted.length - common.length, 0)
+                    } catch (e: Exception) {
+                        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                            android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
+                        }
+                    }
+                }
+                commitDelta(segmentText.substring(common.length))
             } else if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                android.util.Log.w("VoiceInputTxn", "final revision dropped (delivered len=${lastCommitted.length}, final len=${text.length})")
+                android.util.Log.w("VoiceInputTxn", "final revision dropped (delivered frozen at $segmentStart, final len=${text.length})")
             }
         } else {
             val ok = ic?.commitText(
