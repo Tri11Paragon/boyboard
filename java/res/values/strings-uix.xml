@@ -857,6 +857,8 @@ Default is %1$s</string>
     <string name="voice_input_settings_bias_cap">Bias the %1$d most recent</string>
     <string name="voice_input_settings_bias_cap_desc">How many of the list\u2019s words each dictation biases — tap to change.</string>
     <string name="voice_input_settings_bias_cap_option">Bias the %1$d most recent</string>
+    <string name="voice_input_settings_bias_refresh">Refresh list from typing history</string>
+    <string name="voice_input_settings_bias_refresh_desc">Re-reads everything you\u2019ve typed, adds new qualifying words, updates counts and scores.</string>
     <string name="bias_viewer_title">Personal word list</string>
     <string name="bias_viewer_tip">Words learned from your typing history. Newest-typed first; only the cap set on the Voice input page is biased each dictation. Words never leave the list.</string>
     <string name="bias_viewer_engine">Engine</string>

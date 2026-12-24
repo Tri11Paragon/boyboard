@@ -368,6 +368,23 @@ val VoiceInputMenu = UserSettingsMenu(
                     subtitle = stringResource(R.string.voice_input_settings_bias_cap_desc),
                     onClick = { pickingCap = true },
                 )
+                BoyboardRow(
+                    title = stringResource(R.string.voice_input_settings_bias_refresh),
+                    subtitle = stringResource(R.string.voice_input_settings_bias_refresh_desc),
+                    onClick = {
+                        if (syncing) return@BoyboardRow
+                        syncing = true
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                BiasListStore.syncFromTypingHistory(
+                                    context,
+                                    engineId ?: BoyboardSpeech.activeEngineIdBlocking(),
+                                )
+                            }
+                            syncing = false
+                        }
+                    },
+                )
                 if (pickingCap) {
                     AlertDialog(
                         onDismissRequest = { pickingCap = false },
