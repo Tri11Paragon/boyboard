@@ -31,7 +31,7 @@ val TextInputBufferedIC = SettingsKey(
 
 val VoiceInputAlternativeIC = SettingsKey(
     booleanPreferencesKey("voice_input_experimental_ic_fix11"),
-    true
+    false
 )
 
 val VoiceInputAlternativeICComposing = SettingsKey(
