@@ -132,22 +132,58 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         c == '.' || c == ',' || c == '!' || c == '?' || c == ';' || c == ':' ||
             c == ' ' || c == '\n' || c == '\t' || c == '"' || c == '\'' || c == '’' || c == '-'
 
+    /**
+     * Start of the not-yet-delivered tail: after the last sentence-terminal
+     * punctuation followed by a space/end (a complete sentence), at or after
+     * [from]. Anything before it is treated as delivered when the editor
+     * rebuilds — the send completed that sentence.
+     */
+    private fun sentenceBoundary(text: String, from: Int): Int {
+        var boundary = from
+        var i = from
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '.' || c == '!' || c == '?') {
+                var j = i + 1
+                while (j < text.length && (text[j] == '"' || text[j] == '\'' || text[j] == '’')) j++
+                if (j >= text.length) {
+                    boundary = j
+                    i = j
+                } else if (text[j] == ' ' || text[j] == '\n') {
+                    boundary = j + 1
+                    i = j + 1
+                } else {
+                    // Not a sentence end (e.g. "3.5" or an abbreviation):
+                    // keep scanning from the character after the punctuation.
+                    i = j
+                }
+            } else {
+                i++
+            }
+        }
+        return boundary
+    }
+
     private fun liveConnection(): android.view.inputmethod.InputConnection? {
         val live = helper.getCurrentInputConnection() ?: ic
         val liveHash = live?.hashCode()
         if (liveHash != lastLiveIc) {
             // The app rebuilt its editor again (another send). Everything we
             // had put in the old box left with it — DELIVERED as the message.
-            // Start a fresh segment at the current cumulative position:
-            // post-send words land alone in the fresh box, corrections still
-            // apply within the segment, and the previous sentence's trailing
-            // polish (a period arriving after the send) is not re-typed into
-            // the new one.
+            // Split the new segment after the last COMPLETE SENTENCE of the
+            // cumulative partial: words after the send but before the engine's
+            // next sentence end belong to the message just sent (they were
+            // dictated into the old box and left with it), and so does the
+            // sentence-end polish that lands in the same partial as the
+            // rebuild. Splitting at the partial's end instead made the next
+            // head re-type the just-sent sentence (the alternating
+            // "refill" Brett saw).
             if (lastLiveIc != null && partialText.length > segmentStart) {
-                segmentStart = partialText.length
-                segmentCommitted = ""
+                val boundary = sentenceBoundary(partialText, segmentStart)
+                segmentStart = boundary
+                segmentCommitted = partialText.substring(boundary)
                 if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                    android.util.Log.w("VoiceInputTxn", "live ic changed $lastLiveIc -> $liveHash; new segment from ${partialText.length} (delivered frozen)")
+                    android.util.Log.w("VoiceInputTxn", "live ic changed $lastLiveIc -> $liveHash; new segment from $boundary (delivered frozen)")
                 }
             }
             lastLiveIc = liveHash
@@ -185,8 +221,12 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 // Prior words count as delivered only if some earlier partial
                 // landed in a live editor (they rode along with a send, as with
                 // Discord). If reads never worked, nothing was ever shown: commit
-                // the full text.
+                // the full text. The segment variables start in sync with that
+                // baseline — segmentStart=0 would make the first segment cover
+                // the whole pre-send text and re-type it into the fresh box.
                 lastCommitted = if (everReadable) partialText else ""
+                segmentStart = lastCommitted.length
+                segmentCommitted = ""
                 if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
                     android.util.Log.w("VoiceInputTxn", "composing broken (read=${if (readable == null) "null" else "ok"} write=$ok); switching to commit-delta from len=${lastCommitted.length}")
                 }
