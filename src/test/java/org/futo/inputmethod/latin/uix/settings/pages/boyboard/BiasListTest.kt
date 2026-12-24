@@ -167,4 +167,20 @@ class BiasListTest {
     fun `serde of corrupt json yields empty`() {
         assertEquals(BiasList.empty, BiasList.fromJson("{not json"))
     }
+
+    @Test
+    fun `rebuilding from an eligible set replaces entries instead of appending`() {
+        // syncFromTypingHistory is a reconcile: the stored list is rewritten
+        // to exactly the eligible set, so entries that fell out of it (old
+        // dictionary-word artifacts, locale dupes) are gone after refresh.
+        val stale = BiasList.empty
+            .withEncountered("thestaleone", frequency = 3, lastUsed = 100L)
+            .withEncountered("kubernetes", frequency = 2, lastUsed = 90L)
+        assertEquals(2, stale.entries.size)
+
+        val rebuilt = BiasList(
+            listOf(BiasList.Entry("kubernetes", frequencyAtJoin = 5, score = BiasList.scoreFor(5), lastUsed = 200L)),
+        )
+        assertEquals(listOf("kubernetes"), rebuilt.entries.map { it.word })
+    }
 }

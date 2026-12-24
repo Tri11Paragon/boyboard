@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
 import org.futo.inputmethod.latin.uix.settings.pages.typinghistory.TypingHistoryStore
+import org.futo.inputmethod.latin.uix.settings.pages.typinghistory.TypingHistoryWord
 import java.util.Locale
 
 /**
@@ -130,15 +131,31 @@ object BiasListStore {
      * [BiasList.withEncountered] itself.
      */
     suspend fun syncFromTypingHistory(context: Context, engineId: String) {
-        val seen = HashSet<String>()
+        // Reconcile, not append: build the eligible set from the CURRENT
+        // history (personal words only, deduped across locales) and rewrite
+        // the list to exactly that set — entries that no longer qualify
+        // (e.g. words later covered by a dictionary, or the dictionary words
+        // + locale duplicates earlier builds wrongly stored) are DROPPED.
+        // Pure append meant bad entries from old builds persisted forever.
+        val seen = LinkedHashMap<String, TypingHistoryWord>()
         for (locale in TypingHistoryStore.listLocales(context)) {
             for (w in TypingHistoryStore.loadWords(context, locale).words) {
                 if (w.isDictionaryWord) continue
-                if (!seen.add(w.word.lowercase())) continue
-                val count = w.useCount ?: continue
-                val last = w.lastUsedSeconds ?: continue
-                recordEncounter(context, engineId, w.word, count, last)
+                if (w.useCount == null || w.lastUsedSeconds == null) continue
+                seen.putIfAbsent(w.word.lowercase(), w)
             }
+        }
+        context.biasDataStore.edit { prefs ->
+            prefs[listKey(engineId)] = BiasList(
+                seen.values.map { w ->
+                    BiasList.Entry(
+                        word = w.word.trim(),
+                        frequencyAtJoin = w.useCount!!,
+                        score = BiasList.scoreFor(w.useCount!!),
+                        lastUsed = w.lastUsedSeconds!!,
+                    )
+                },
+            ).toJson()
         }
     }
 }
