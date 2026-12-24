@@ -20,6 +20,12 @@ import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.settings.DropDownPicker
 import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.uix.settings.UserSetting
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Column
 import kotlinx.coroutines.launch
@@ -288,28 +294,62 @@ val VoiceInputMenu = UserSettingsMenu(
         ) {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
-            val engineId = BoyboardSpeech.activeEngineIdBlocking()
-            val enabled = remember(engineId) { BiasListStore.isEnabled(context, engineId) }
-            val cap = remember { BiasListStore.getCap(context) }
+            var engineId by remember { mutableStateOf<String?>(null) }
+            var enabled by remember { mutableStateOf(false) }
+            var entryCount by remember { mutableStateOf(0) }
+            var syncing by remember { mutableStateOf(false) }
 
-            Column {
-                BoyboardToggleRow(
-                    title = stringResource(R.string.voice_input_settings_bias_enable),
-                    subtitle = stringResource(R.string.voice_input_settings_bias_enable_desc),
-                    checked = enabled,
-                ) { on ->
-                    scope.launch {
-                        BiasListStore.setEnabled(context, engineId, on)
-                        if (on) BiasListStore.syncFromTypingHistory(context, engineId)
+            // Load the state off the UI thread; reload whenever it changes.
+            LaunchedEffect(enabled, syncing) {
+                withContext(Dispatchers.IO) {
+                    val id = BoyboardSpeech.activeEngineIdBlocking()
+                    val on = BiasListStore.isEnabledSuspend(context, id)
+                    val count = if (on) BiasListStore.entryCount(context, id) else 0
+                    engineId = id
+                    enabled = on
+                    entryCount = count
+                }
+            }
+
+            BoyboardToggleRow(
+                title = stringResource(R.string.voice_input_settings_bias_enable),
+                subtitle = stringResource(R.string.voice_input_settings_bias_enable_desc),
+                checked = enabled,
+            ) { on ->
+                if (syncing) return@BoyboardToggleRow
+                syncing = true
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        val id = engineId ?: BoyboardSpeech.activeEngineIdBlocking()
+                        BiasListStore.setEnabled(context, id, on)
+                        if (on) BiasListStore.syncFromTypingHistory(context, id)
                     }
+                    syncing = false
+                    enabled = on
                 }
-                if (enabled) {
-                    BoyboardRow(
-                        title = stringResource(R.string.voice_input_settings_bias_cap),
-                        subtitle = stringResource(R.string.voice_input_settings_bias_cap_desc, cap),
-                        onClick = { scope.launch { BiasListStore.syncFromTypingHistory(context, engineId) } },
-                    )
-                }
+            }
+            if (enabled) {
+                BoyboardRow(
+                    title = if (syncing) {
+                        stringResource(R.string.voice_input_settings_bias_syncing)
+                    } else {
+                        stringResource(R.string.voice_input_settings_bias_list, entryCount)
+                    },
+                    subtitle = stringResource(R.string.voice_input_settings_bias_list_desc, entryCount),
+                    onClick = {
+                        if (syncing) return@BoyboardRow
+                        syncing = true
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                BiasListStore.syncFromTypingHistory(
+                                    context,
+                                    engineId ?: BoyboardSpeech.activeEngineIdBlocking(),
+                                )
+                            }
+                            syncing = false
+                        }
+                    },
+                )
             }
         },
 

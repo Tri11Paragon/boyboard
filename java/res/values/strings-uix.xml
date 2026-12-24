@@ -851,6 +851,7 @@ Default is %1$s</string>
     <string name="voice_input_settings_bias_desc">Bias dictation toward the words you type most (opt-in). Words join after you have typed them at least twice and stay on the list; each dictation biases the most recently used ones.</string>
     <string name="voice_input_settings_bias_enable">Bias dictation toward my personal words</string>
     <string name="voice_input_settings_bias_enable_desc">The list is kept per speech engine and learned from your typing history. Boost strength follows your typing frequency.</string>
-    <string name="voice_input_settings_bias_cap">Words per dictation: %1$d</string>
-    <string name="voice_input_settings_bias_cap_desc">Tap to refresh the list from your typing history now; the %1$d most recently used words get biased.</string>
+    <string name="voice_input_settings_bias_syncing">Learning from your typing history…</string>
+    <string name="voice_input_settings_bias_list">Personal word list: %1$d words</string>
+    <string name="voice_input_settings_bias_list_desc">Tap to refresh from your typing history. The %1$d most recently used are biased each dictation.</string>
 </resources>

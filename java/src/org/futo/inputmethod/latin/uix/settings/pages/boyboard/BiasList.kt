@@ -15,11 +15,11 @@ import kotlinx.serialization.json.Json
  * whole hotwords string as OOV and *the entire bias list is skipped for
  * the session* (the recognizer logs and moves on).
  *
- * Each entry's boost score is fixed when it joins ([scoreFor]: 1.5 +
- * (1 - 1/freq)), per Brett's push-time rule — strictly monotonic in
- * frequency with diminishing returns (band 2.0 .. 2.5), always at or above
- * sherpa's own 1.5 default, so a fresh word still gets a real boost.
- * Frequency and recency keep updating afterward; the score does not.
+ * Each entry's boost score tracks its current frequency ([scoreFor]:
+ * 1.5 + (1 - 1/freq)) — strictly monotonic with diminishing returns
+ * (band 2.0 .. 2.5), always at or above sherpa's own 1.5 default, so a
+ * fresh word still gets a real boost and a heavily-typed word approaches
+ * 2.5. Recomputed on every encounter so a word's boost follows its use.
  *
  * Membership is permanent — no removal (Brett: "although we've stopped
  * typing it for now, maybe we speak it at some point", and dictation use
@@ -34,7 +34,7 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 data class BiasList(val entries: List<Entry> = emptyList()) {
-    /** One sticky entry. [score] is frozen from [frequencyAtJoin] at join time. */
+    /** One sticky entry. [score] tracks [frequencyAtJoin] (recomputed each encounter). */
     @Serializable
     data class Entry(
         val word: String,
@@ -46,9 +46,9 @@ data class BiasList(val entries: List<Entry> = emptyList()) {
 
     /**
      * Records an encounter. A word below the floor stays out; one crossing
-     * it joins at its current frequency (score computed once, per Brett);
-     * an existing entry refreshes frequency and lastUsed but keeps its
-     * join-time score. Words failing [admits] are ignored.
+     * it joins; an existing entry refreshes frequency, score (recomputed
+     * from the CURRENT frequency — 1.5 + (1 - 1/freq) tracks growth) and
+     * lastUsed. Words failing [admits] are ignored.
      */
     fun withEncountered(word: String, frequency: Int, lastUsed: Long): BiasList {
         if (!admits(word, frequency)) return this
@@ -57,7 +57,13 @@ data class BiasList(val entries: List<Entry> = emptyList()) {
         return if (existing == null) {
             BiasList(entries + Entry(word = w, frequencyAtJoin = frequency, score = scoreFor(frequency), lastUsed = lastUsed))
         } else {
-            BiasList(entries - existing + existing.copy(frequencyAtJoin = frequency, lastUsed = lastUsed))
+            BiasList(
+                entries - existing + existing.copy(
+                    frequencyAtJoin = frequency,
+                    score = scoreFor(frequency),
+                    lastUsed = lastUsed,
+                ),
+            )
         }
     }
 

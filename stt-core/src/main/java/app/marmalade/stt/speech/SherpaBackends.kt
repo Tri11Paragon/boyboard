@@ -255,20 +255,22 @@ internal class SherpaOfflineTranscriber private constructor(
     // before every step, and the flag also terminates the encoder run.
     private val inFlight = InFlightDecode<OfflineStream> { it.cancel() }
 
+    override val supportsBiasing: Boolean
+        // Same constraint as the streaming side (modified_beam_search +
+        // bpe_vocab; we run greedy_search, no bpe_vocab): sherpa's offline
+        // CreateStream(hotwords) builds NO bias machinery under this config
+        // and hands EncodeHotwords a null BPE encoder. Ignore the words.
+        get() = false
+
     override fun transcribe(
         samples: FloatArray,
         sampleRate: Int,
         isCancelled: () -> Boolean,
         hotwords: String?,
     ): String {
-        // Boyboard: biasing only where sherpa supports it — the transducer
-        // impls read the per-stream hotwords; enc-dec/CTC families
-        // (Whisper, Canary, ...) ignore them, so don't pay the encode.
-        val stream = if (hotwords != null && family.transducer) {
-            recognizer.createStream(hotwords)
-        } else {
-            recognizer.createStream()
-        }
+        // hotwords ignored while supportsBiasing is false — passing them to
+        // sherpa under greedy_search would crash the process (null BPE encoder).
+        val stream = recognizer.createStream()
         // Before the features are computed: a cancel from then on stops this decode.
         inFlight.begin(stream, isCancelled)
         try {
@@ -313,9 +315,6 @@ internal class SherpaOfflineTranscriber private constructor(
             val model = offlineModelConfig(descriptor, ::path, language).apply {
                 this.numThreads = numThreads
                 provider = tuning.sherpaProvider()
-                // Boyboard: hotword lines BPE-encode against tokens.txt
-                // (harmless when no hotwords are ever passed).
-                modelingUnit = "bpe"
             }
             val config = OfflineRecognizerConfig(
                 // NeMo and Qwen models override the feature size from their metadata.
@@ -378,28 +377,13 @@ internal class SherpaStreamingRecognizer private constructor(
         }
     }
 
-    // Boyboard: sherpa's per-stream contextual biasing. EncodeHotwords maps
-    // each "word :boost" line against the model's own tokens.txt; a word that
-    // doesn't encode logs an OOV line and skips the whole list for this
-    // stream — the app's charset gate exists to keep that from happening.
-    override fun createStream(hotwords: String): RecognizerStream {
-        val stream = recognizer.createStream(hotwords)
-        if (language.isNotEmpty()) stream.setOption("language", NEMOTRON_LANGUAGE_KEYS[language] ?: language)
-        return object : RecognizerStream {
-            override fun acceptWaveform(samples: FloatArray) = stream.acceptWaveform(samples, MIC_SAMPLE_RATE)
-
-            override fun decode() = CpuAffinity.pinned(cores) {
-                while (recognizer.isReady(stream)) recognizer.decode(stream)
-            }
-
-            override fun text(): String = recognizer.getResult(stream).text.replace(RUNS_OF_SPACES, " ")
-            override fun inputFinished() {
-                if (tailPadding > 0) stream.acceptWaveform(FloatArray(tailPadding), MIC_SAMPLE_RATE)
-                stream.inputFinished()
-            }
-            override fun release() = stream.release()
-        }
-    }
+    override val supportsBiasing: Boolean
+        // sherpa's transducer biasing needs modified_beam_search + a bpe_vocab
+        // file; we run greedy_search and ship no bpe_vocab, and sherpa's
+        // CreateStream(hotwords) exits the process when its bias machinery
+        // wasn't built. So: refuse at this layer (the facades default
+        // createStream() runs unbiasaed) until an engine ships with both.
+        get() = false
 
     override fun release() = recognizer.release()
 
@@ -434,9 +418,6 @@ internal class SherpaStreamingRecognizer private constructor(
                     tokens = path(FileRole.TOKENS),
                     numThreads = numThreads,
                     provider = tuning.sherpaProvider(),
-                    // Boyboard: hotword lines BPE-encode against tokens.txt
-                    // (harmless when no hotwords are ever passed).
-                    modelingUnit = "bpe",
                 ),
                 // Silero VAD ends utterances (see OnlineSession), not the model.
                 enableEndpoint = false,

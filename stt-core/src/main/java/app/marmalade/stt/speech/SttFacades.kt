@@ -26,10 +26,18 @@ interface OfflineTranscriber : LoadedModel {
     /**
      * Boyboard: [hotwords] (sherpa's "word :boost" lines, from
      * [SessionOptions.hotwords]) bias the decode where the backend supports
-     * it — the sherpa transducer impls; enc-dec/CTC backends ignore them via
-     * the default. Null: unbiasaed.
+     * it. Null: unbiasaed. Backends without native support IGNORE the words
+     * (see [supportsBiasing]) — never crash on them.
      */
     fun transcribe(samples: FloatArray, sampleRate: Int, isCancelled: () -> Boolean = { false }, hotwords: String? = null): String
+
+    /**
+     * Boyboard: whether this backend can actually apply hotwords with its
+     * current configuration (same sherpa constraint as the streaming side:
+     * modified_beam_search + bpe_vocab; Marmalade's configs have neither).
+     * When false, implementations ignore the words.
+     */
+    val supportsBiasing: Boolean get() = false
 
     /**
      * Stop the [transcribe] running on another thread, if any: it returns
@@ -50,11 +58,26 @@ interface StreamingRecognizer : LoadedModel {
 
     /**
      * Boyboard: a stream with contextual biasing toward [hotwords]
-     * (sherpa's "word :boost" lines). Backends that can't bias transcribe
-     * unbiasaed — same as [createStream]. The default delegates there so
-     * only sherpa transducers need to override.
+     * (sherpa's "word :boost" lines). The default refuses (returns an
+     * unbiasaed stream) — only a backend that has verified sherpa can
+     * actually apply the bias under its current decoder configuration
+     * overrides this. Call sites never need to check [supportsBiasing]
+     * themselves; this is safe to call with any hotwords string.
      */
     fun createStream(hotwords: String): RecognizerStream = createStream()
+
+    /**
+     * Boyboard: whether this backend's native layer can actually apply
+     * per-stream hotwords with its current configuration. sherpa's
+     * transducer biasing requires modified_beam_search decoding plus a
+     * bpe_vocab file — neither of which Marmalade's configs ship — so
+     * sherpa backends report false and every call degrades to unbiasaed
+     * (sherpa itself would EXIT(-1) the process otherwise). This flag
+     * exists so that when a future engine ships with beam-search decoding
+     * and its bpe vocabulary, the SAME hotwords plumbing lights up without
+     * another app-layer change.
+     */
+    val supportsBiasing: Boolean get() = false
 }
 
 /** One utterance's decoding state inside a [StreamingRecognizer]. Not thread-safe. */

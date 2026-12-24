@@ -198,10 +198,12 @@ class OnlineSession(
                             buffer.dropFirst(start)
                             offset -= start
                             fedTo = 0
-                            // Boyboard: sessions carrying personal-word bias
-                            // open each utterance stream against the boosted
-                            // graph; backends that can't bias decode the same.
+                            // Boyboard: sessions carrying personal-word bias open
+                            // each utterance stream against the boosted graph —
+                            // but only when the backend can actually apply it
+                            // (supportsBiasing); otherwise sherpa would crash.
                             stream = (options.hotwords?.takeIf { it.isNotBlank() }
+                                ?.takeIf { recognizer.supportsBiasing }
                                 ?.let { recognizer.createStream(it) }
                                 ?: recognizer.createStream()).also { s ->
                                 if (offset < PREROLL_SAMPLES) s.acceptWaveform(FloatArray(PREROLL_SAMPLES - offset))

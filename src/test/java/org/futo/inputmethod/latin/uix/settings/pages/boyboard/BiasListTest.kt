@@ -11,7 +11,7 @@ import org.junit.Test
  * contextual biasing (decisions recorded 2026-12-23/24 with Brett):
  *
  *  - words join at frequency >= [BiasList.MIN_FREQUENCY] (Brett: >= 2)
- *  - score is fixed at join time: 1.5 + (1 - 1/freq), diminishing returns
+ *  - score = 1.5 + (1 - 1/freq) on the CURRENT frequency, diminishing returns
  *  - single letters excluded, conservative charset (sherpa OOV kills the
  *    whole bias list for the session — one bad word must not poison it)
  *  - no removal: membership is permanent, selection is dynamic
@@ -76,7 +76,7 @@ class BiasListTest {
     // ---- updates ----
 
     @Test
-    fun `a re-encountered word updates frequency and lastUsed but keeps its join score`() {
+    fun `a re-encountered word updates frequency, score and lastUsed`() {
         val list = BiasList.empty
             .withEncountered("kubernetes", frequency = 2, lastUsed = 10L)
             .withEncountered("kubernetes", frequency = 5, lastUsed = 20L)
@@ -84,7 +84,7 @@ class BiasListTest {
         val e = list.entries.single()
         assertEquals(5, e.frequencyAtJoin)
         assertEquals(20, e.lastUsed)
-        assertEquals(2.0f, e.score, 1e-6f) // frozen at join (freq 2): Brett's push-time rule
+        assertEquals(BiasList.scoreFor(5), e.score, 1e-6f) // tracks current frequency
     }
 
     @Test

@@ -684,7 +684,7 @@ class StreamingSession(
     /** As above, with Boyboard's optional personal-word bias (session options). */
     private fun transcribe(samples: FloatArray, hotwords: String?): String {
         if (cancelled) throw CancellationException("Session cancelled")
-        val words = hotwords ?: options.hotwords
+        val words = (hotwords ?: options.hotwords)?.takeIf { transcriber.supportsBiasing }
         return transcriber.transcribe(samples, MIC_SAMPLE_RATE, { cancelled }, words).trim()
     }
 }
