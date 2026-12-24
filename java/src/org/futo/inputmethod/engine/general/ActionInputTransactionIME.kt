@@ -82,29 +82,68 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
     private var isFinished = false
     private var partialText = ""
 
-    /** Debug-only probe counter: read the editor's buffer back every 10th partial. */
-    private var probeCount = 0
+    // Boyboard: some apps (Discord's send flow observed 2026-12-24) rebuild their
+    // editor mid-transaction without finishing input: the InputConnection object
+    // stays the same and writes still return true, but composing regions stop
+    // rendering and reads (getTextBeforeCursor) return null — the partials go
+    // into a detached buffer while the visible box sits empty. Detect that and
+    // fall back to committing the new words per partial (the keystroke path,
+    // which the app demonstrably still renders). Partials are cumulative, so
+    // after the switch only the delta since the last committed partial is sent.
+    private var composingBroken = false
+    private var lastCommitted = ""
+    private var everReadable = false
+
+    private fun commitDelta(delta: String) {
+        if (delta.isEmpty()) return
+        val ok = ic?.commitText(delta, 1)
+        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+            android.util.Log.w("VoiceInputTxn", "commitDelta(len=${delta.length}) [${delta.take(30)}] -> $ok ic=${ic?.hashCode()}")
+        }
+    }
     override fun updatePartial(text: String) {
         if (isFinished || !useComposingMode) return
         helper.requestCursorUpdate()
         partialText = text
-        val ok = ic?.setComposingText(
-            partialText,
-            1
-        )
-        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-            android.util.Log.d("VoiceInputTxn", "setComposingText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
-            // Boyboard: when the app's DISPLAY freezes but our writes keep returning
-            // true with tracking selection spans, read the buffer back through the
-            // InputConnection. If the text is there, the app's view layer simply
-            // stopped rendering its own buffer (app-side bug); if it is not, our
-            // writes are landing somewhere other than the visible editor.
-            probeCount++
-            if (probeCount % 10 == 0) {
-                val before = try { ic?.getTextBeforeCursor(120, 0) } catch (e: Exception) { null }
-                val sel = try { ic?.getSelectedText(0) } catch (e: Exception) { null }
-                android.util.Log.d("VoiceInputTxn", "probe: beforeLen=${before?.length} tail=[${before?.takeLast(40)}] selLen=${sel?.length}")
+        if (!composingBroken) {
+            val ok = ic?.setComposingText(
+                partialText,
+                1
+            )
+            if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                android.util.Log.d("VoiceInputTxn", "setComposingText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
             }
+
+            // Composing-region health probe: an editor that serves reads returns
+            // "" or text; null (or a failed write) on the same connection means
+            // the app detached the buffer under us. One cheap read per partial.
+            val readable = try { ic?.getTextBeforeCursor(1, 0) } catch (e: Exception) { null }
+            if (readable != null) everReadable = true
+            if (readable == null || ok != true) {
+                composingBroken = true
+                // Prior words count as delivered only if some earlier partial
+                // landed in a live editor (they rode along with a send, as with
+                // Discord). If reads never worked, nothing was ever shown: commit
+                // the full text.
+                lastCommitted = if (everReadable) partialText else ""
+                if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                    android.util.Log.w("VoiceInputTxn", "composing broken (read=${if (readable == null) "null" else "ok"} write=$ok); switching to commit-delta from len=${lastCommitted.length}")
+                }
+            }
+        } else {
+            // Engine partials are cumulative: emit only the new words. If the
+            // engine rewrote earlier text (prefix moved), fall back to the full
+            // partial — rare, and correctness beats dedup there.
+            val delta = if (partialText.startsWith(lastCommitted)) {
+                partialText.substring(lastCommitted.length)
+            } else {
+                if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                    android.util.Log.w("VoiceInputTxn", "partial prefix moved; committing full partial")
+                }
+                partialText
+            }
+            commitDelta(delta)
+            lastCommitted = partialText
         }
 
         (ic as? InputConnectionInternalComposingWrapper)?.send()
@@ -114,12 +153,22 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         if (isFinished) return
         helper.requestCursorUpdate()
         isFinished = true
-        val ok = ic?.commitText(
-            text,
-            1
-        )
-        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-            android.util.Log.w("VoiceInputTxn", "commitText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
+        if (composingBroken) {
+            // Delta mode: the fallback commits already carried the partial text.
+            val delta = if (text.startsWith(lastCommitted)) {
+                text.substring(lastCommitted.length)
+            } else {
+                text
+            }
+            commitDelta(delta)
+        } else {
+            val ok = ic?.commitText(
+                text,
+                1
+            )
+            if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                android.util.Log.w("VoiceInputTxn", "commitText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
+            }
         }
         helper.endInputTransaction(this)
         (ic as? InputConnectionInternalComposingWrapper)?.send()
