@@ -277,6 +277,9 @@ private class VoiceInputActionWindow(
     }
 
     override fun close(): CloseResult {
+        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+            android.util.Log.w("VoiceInputTxn", "close(): cancelling txn (wasFinished=$wasFinished)")
+        }
         inputTransaction.cancel()
         runBlocking { initJob.cancelAndJoin() }
         recognizerView.value?.cancel()
@@ -329,6 +332,10 @@ private class VoiceInputActionWindow(
             } else {
                 inputTransaction.commit(sanitized)
             }
+            if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                android.util.Log.w("VoiceInputTxn", "finished(): sanitized=[${sanitized.take(60)}] blank=${sanitized.isBlank()} raw=[${result.take(80)}]")
+                android.util.Log.w("VoiceInputTxn", "finished(): beforeCursor=[${inputTransaction.textContext?.beforeCursor}] afterCursor=[${inputTransaction.textContext?.afterCursor}]")
+            }
             manager.announce(result)
             manager.closeActionWindow()
         }
@@ -337,6 +344,9 @@ private class VoiceInputActionWindow(
     override fun partialResult(result: String) {
         manager.getLifecycleScope().launch(Dispatchers.Main) {
             val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
+            if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                android.util.Log.d("VoiceInputTxn", "partialResult(): len=${sanitized.length} [${sanitized.take(40)}]")
+            }
             inputTransaction.updatePartial(sanitized)
         }
     }
