@@ -249,16 +249,23 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 val lcp = partialText.commonPrefixWith(deliveredPrefix).length
                 sentenceBoundary(partialText, lcp)
             }
-            var inBox = partialText.substring(start)
 
-            // The box starts with real words; skip delivered-sentence polish
-            // residue so the fresh box does not begin with ". ".
+            // The box starts with real words; delivered-sentence polish residue
+            // (a period arriving after a send) is not re-typed. The skip is
+            // made PERMANENT by folding it into deliveredPrefix — computing it
+            // only when the box is empty made the next partial's inBox diverge
+            // by one space and churn the correction path (the " space" Brett
+            // saw re-inserted in front).
             if (boxCommitted.isEmpty()) {
-                val firstWord = inBox.indexOfFirst { !isPunctuationOrSpace(it) }
+                val segment = partialText.substring(start)
+                val firstWord = segment.indexOfFirst { !isPunctuationOrSpace(it) }
                 if (firstWord < 0) return
                 start += firstWord
-                inBox = inBox.substring(firstWord)
+                if (start > deliveredPrefix.length) {
+                    deliveredPrefix = partialText.substring(0, start)
+                }
             }
+            val inBox = partialText.substring(start)
 
             if (inBox.startsWith(boxCommitted)) {
                 // Extension: append the new words.
@@ -269,22 +276,37 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 }
             } else {
                 // The engine rewrote in-box words ("prove" -> "process"):
-                // correct them in place. Only the box's own committed tail is
-                // touched — delivered sentences and the rest of the box are
-                // never modified.
+                // correct them in place. Verify the box actually holds the
+                // text we are about to delete — the app may have cleared or
+                // rebuilt it without changing the connection (the wipe Brett
+                // saw: delete ran against a box that no longer held our tail).
+                // On mismatch: nothing of ours is reliably in the box — commit
+                // the whole in-box tail fresh and never delete blindly.
                 val common = inBox.commonPrefixWith(boxCommitted)
-                try {
-                    (helper.getCurrentInputConnection() ?: ic)?.deleteSurroundingText(boxCommitted.length - common.length, 0)
-                } catch (e: Exception) {
-                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                        android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
+                val live = helper.getCurrentInputConnection() ?: ic
+                val toDelete = boxCommitted.length - common.length
+                val expected = boxCommitted.substring(common.length)
+                val before = try { live?.getTextBeforeCursor(toDelete, 0) } catch (e: Exception) { null }
+                if (before != null && before.endsWith(expected)) {
+                    try {
+                        live?.deleteSurroundingText(toDelete, 0)
+                    } catch (e: Exception) {
+                        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                            android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
+                        }
                     }
-                }
-                val tail = inBox.substring(common.length)
-                commitDelta(tail)
-                boxCommitted = inBox
-                if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                    android.util.Log.d("VoiceInputTxn", "box correction: rewrote last ${boxCommitted.length - common.length} chars")
+                    val tail = inBox.substring(common.length)
+                    commitDelta(tail)
+                    boxCommitted = inBox
+                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                        android.util.Log.d("VoiceInputTxn", "box correction: rewrote last $toDelete chars")
+                    }
+                } else {
+                    commitDelta(inBox)
+                    boxCommitted = inBox
+                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                        android.util.Log.w("VoiceInputTxn", "box tail mismatch (read=${before?.take(20)}); re-committed box fresh (${inBox.length} chars, no delete)")
+                    }
                 }
             }
         }
@@ -318,12 +340,18 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 inBox = inBox.substring(firstWord)
             }
             val common = inBox.commonPrefixWith(boxCommitted)
-            if (common.length < boxCommitted.length) {
-                try {
-                    (helper.getCurrentInputConnection() ?: ic)?.deleteSurroundingText(boxCommitted.length - common.length, 0)
-                } catch (e: Exception) {
-                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                        android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
+            val toDelete = boxCommitted.length - common.length
+            if (toDelete > 0) {
+                val live = helper.getCurrentInputConnection() ?: ic
+                val expected = boxCommitted.substring(common.length)
+                val before = try { live?.getTextBeforeCursor(toDelete, 0) } catch (e: Exception) { null }
+                if (before != null && before.endsWith(expected)) {
+                    try {
+                        live?.deleteSurroundingText(toDelete, 0)
+                    } catch (e: Exception) {
+                        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                            android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
+                        }
                     }
                 }
             }
