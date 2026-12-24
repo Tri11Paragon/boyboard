@@ -53,6 +53,10 @@ object BiasListStore {
         }
     }
 
+    /** The raw JSON of the engine's sticky list (for the settings viewer). */
+    suspend fun readListJson(context: Context, engineId: String): String =
+        context.biasDataStore.data.first()[listKey(engineId)] ?: ""
+
     /** How many entries the engine's list holds (for the settings UI). */
     suspend fun entryCount(context: Context, engineId: String): Int {
         val prefs = context.biasDataStore.data.first()
@@ -114,17 +118,23 @@ object BiasListStore {
     }
 
     /**
-     * Feeds the whole typing history through [recordEncounter]'s gate —
-     * the bulk catch-up that grows the sticky list ("the >=2 words added
-     * to the bias list, then updated as the personal words change both in
-     * count and bias"). Words below the floor or outside the charset are
-     * skipped by [BiasList.withEncountered] itself.
+     * Feeds the typing history through [recordEncounter]'s gate — the bulk
+     * catch-up that grows the sticky list ("the >=2 words added to the bias
+     * list, then updated as the personal words change both in count and
+     * bias"). Only PERSONAL words feed it (isDictionaryWord == false): words
+     * the main dictionaries already know don't need biasing — the model
+     * already knows them — and including them is what made the list balloon
+     * past the words page's personal count. Locale overlap dedupes naturally:
+     * the same word re-encounters and its highest count/timestamp win.
+     * Words below the floor or outside the charset are skipped by
+     * [BiasList.withEncountered] itself.
      */
     suspend fun syncFromTypingHistory(context: Context, engineId: String) {
-        val locales = TypingHistoryStore.listLocales(context)
-        for (locale in locales) {
-            val words = TypingHistoryStore.loadWords(context, locale).words
-            for (w in words) {
+        val seen = HashSet<String>()
+        for (locale in TypingHistoryStore.listLocales(context)) {
+            for (w in TypingHistoryStore.loadWords(context, locale).words) {
+                if (w.isDictionaryWord) continue
+                if (!seen.add(w.word.lowercase())) continue
                 val count = w.useCount ?: continue
                 val last = w.lastUsedSeconds ?: continue
                 recordEncounter(context, engineId, w.word, count, last)

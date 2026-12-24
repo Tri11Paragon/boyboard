@@ -853,5 +853,15 @@ Default is %1$s</string>
     <string name="voice_input_settings_bias_enable_desc">The list is kept per speech engine and learned from your typing history. Boost strength follows your typing frequency.</string>
     <string name="voice_input_settings_bias_syncing">Learning from your typing history…</string>
     <string name="voice_input_settings_bias_list">Personal word list: %1$d words</string>
-    <string name="voice_input_settings_bias_list_desc">Tap to refresh from your typing history. The %1$d most recently used are biased each dictation.</string>
+    <string name="voice_input_settings_bias_list_desc">Tap to view the words being biased.</string>
+    <string name="voice_input_settings_bias_cap">Bias the %1$d most recent</string>
+    <string name="voice_input_settings_bias_cap_desc">How many of the list\u2019s words each dictation biases — tap to change.</string>
+    <string name="voice_input_settings_bias_cap_option">Bias the %1$d most recent</string>
+    <string name="bias_viewer_title">Personal word list</string>
+    <string name="bias_viewer_tip">Words learned from your typing history. Newest-typed first; only the cap set on the Voice input page is biased each dictation. Words never leave the list.</string>
+    <string name="bias_viewer_engine">Engine</string>
+    <string name="bias_viewer_loading">Loading…</string>
+    <string name="bias_viewer_count">Showing %1$d of the list</string>
+    <string name="bias_viewer_count_desc">These are the words each dictation session biases.</string>
+    <string name="bias_viewer_entry">typed %1$d× · boost %2$.2f · last %3$s</string>
 </resources>

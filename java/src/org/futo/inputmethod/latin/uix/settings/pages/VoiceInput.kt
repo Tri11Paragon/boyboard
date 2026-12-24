@@ -29,6 +29,24 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Column
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BiasList
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BiasListViewerMenu
+import org.futo.inputmethod.latin.uix.theme.Typography
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BiasListStore
 import org.futo.voiceinput.shared.BoyboardSpeech
 import org.futo.inputmethod.latin.uix.settings.pages.boyboard.RecognitionLanguageMenu
@@ -294,6 +312,7 @@ val VoiceInputMenu = UserSettingsMenu(
         ) {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
+            val navController = LocalNavController.current
             var engineId by remember { mutableStateOf<String?>(null) }
             var enabled by remember { mutableStateOf(false) }
             var entryCount by remember { mutableStateOf(0) }
@@ -329,27 +348,66 @@ val VoiceInputMenu = UserSettingsMenu(
                 }
             }
             if (enabled) {
+                // Cap editor: how many of the sticky entries each dictation biases.
+                var pickingCap by remember { mutableStateOf(false) }
+                var cap by remember { mutableStateOf(BiasList.DEFAULT_CAP) }
+                LaunchedEffect(enabled) {
+                    cap = withContext(Dispatchers.IO) { BiasListStore.getCapSuspend(context) }
+                }
                 BoyboardRow(
                     title = if (syncing) {
                         stringResource(R.string.voice_input_settings_bias_syncing)
                     } else {
                         stringResource(R.string.voice_input_settings_bias_list, entryCount)
                     },
-                    subtitle = stringResource(R.string.voice_input_settings_bias_list_desc, entryCount),
-                    onClick = {
-                        if (syncing) return@BoyboardRow
-                        syncing = true
-                        scope.launch {
-                            withContext(Dispatchers.IO) {
-                                BiasListStore.syncFromTypingHistory(
-                                    context,
-                                    engineId ?: BoyboardSpeech.activeEngineIdBlocking(),
-                                )
-                            }
-                            syncing = false
-                        }
-                    },
+                    subtitle = stringResource(R.string.voice_input_settings_bias_list_desc),
+                    onClick = { navController?.navigate(BiasListViewerMenu.navPath) },
                 )
+                BoyboardRow(
+                    title = stringResource(R.string.voice_input_settings_bias_cap, cap),
+                    subtitle = stringResource(R.string.voice_input_settings_bias_cap_desc),
+                    onClick = { pickingCap = true },
+                )
+                if (pickingCap) {
+                    AlertDialog(
+                        onDismissRequest = { pickingCap = false },
+                        title = { Text(stringResource(R.string.voice_input_settings_bias_cap, cap)) },
+                        text = {
+                            Column {
+                                for (option in intArrayOf(10, 15, 25, 40, 60, 100)) {
+                                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = option == cap,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    pickingCap = false
+                                    if (option != cap) {
+                                        cap = option
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { BiasListStore.setCap(context, option) }
+                                        }
+                                    }
+                                },
+                            )
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = option == cap, onClick = null)
+                        Spacer(Modifier.width(16.dp))
+                        Text(stringResource(R.string.voice_input_settings_bias_cap_option, option), style = Typography.Body.Medium)
+                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { pickingCap = false }) {
+                                Text(stringResource(R.string.voice_input_settings_cancel))
+                            }
+                        },
+                    )
+                }
             }
         },
 

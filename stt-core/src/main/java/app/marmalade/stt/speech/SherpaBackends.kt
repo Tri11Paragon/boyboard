@@ -237,6 +237,12 @@ internal fun offlineStreamOptions(family: EngineFamily, language: String, second
     }
 
 /**
+ * Qwen3-ASR prompt biasing: words ride in the system prompt, which shares the
+ * model's context window with the audio tokens — keep it small.
+ */
+const val QWEN3_MAX_PROMPT_WORDS = 25
+
+/**
  * [OfflineTranscriber] over sherpa-onnx's OfflineRecognizer, for every
  * offline family: Whisper, Parakeet (NeMo transducer and CTC), Canary and Qwen3-ASR.
  */
@@ -256,11 +262,14 @@ internal class SherpaOfflineTranscriber private constructor(
     private val inFlight = InFlightDecode<OfflineStream> { it.cancel() }
 
     override val supportsBiasing: Boolean
-        // Same constraint as the streaming side (modified_beam_search +
-        // bpe_vocab; we run greedy_search, no bpe_vocab): sherpa's offline
-        // CreateStream(hotwords) builds NO bias machinery under this config
-        // and hands EncodeHotwords a null BPE encoder. Ignore the words.
-        get() = false
+        // True ONLY for Qwen3-ASR: its prompt-based biasing takes per-stream
+        // words as a SetOption("hotwords") CSV — no bpe vocabulary, no beam
+        // search, nothing that Validate() gates. The transducer families'
+        // contextual biasing is a different sherpa mechanism that requires
+        // modified_beam_search + bpe_vocab (we run greedy_search with
+        // neither); CreateStream(hotwords) there would crash the process, so
+        // transucer families report false and decode unbiasaed.
+        get() = family == EngineFamily.QWEN3_ASR
 
     override fun transcribe(
         samples: FloatArray,
@@ -268,14 +277,27 @@ internal class SherpaOfflineTranscriber private constructor(
         isCancelled: () -> Boolean,
         hotwords: String?,
     ): String {
-        // hotwords ignored while supportsBiasing is false — passing them to
-        // sherpa under greedy_search would crash the process (null BPE encoder).
         val stream = recognizer.createStream()
         // Before the features are computed: a cancel from then on stops this decode.
         inFlight.begin(stream, isCancelled)
         try {
             val seconds = samples.size.toDouble() / sampleRate
             offlineStreamOptions(family, language, seconds).forEach { (key, value) -> stream.setOption(key, value) }
+            // Boyboard: Qwen3-ASR reads per-stream words from the stream
+            // option "hotwords" as a plain ASCII-comma CSV (the impl splits
+            // on commas, trims, and space-joins them into the system-role
+            // prompt segment). Session hotwords arrive as "word :score"
+            // lines — strip the scores (Qwen3 takes no per-word boost; the
+            // words themselves are the lever) and cap tightly: they consume
+            // the model's prompt window (sherpa logs "reduce hotwords" when
+            // max_total_len overflows).
+            if (family == EngineFamily.QWEN3_ASR && !hotwords.isNullOrBlank()) {
+                val words = hotwords.lines()
+                    .map { it.substringBefore(" :").trim() }
+                    .filter { it.isNotEmpty() }
+                    .take(QWEN3_MAX_PROMPT_WORDS)
+                if (words.isNotEmpty()) stream.setOption("hotwords", words.joinToString(","))
+            }
             stream.acceptWaveform(withTailPadding(samples, tailPadding), sampleRate)
             CpuAffinity.pinned(cores) { recognizer.decode(stream) }
             return recognizer.getResult(stream).text
