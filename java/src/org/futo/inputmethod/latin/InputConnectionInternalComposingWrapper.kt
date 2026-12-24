@@ -54,12 +54,6 @@ val VoiceInputAlternativeICComposing = SettingsKey(
  * state (e.g. autocorrect, dead keys)
  *
  * The `send()` method should be called if buffering is enabled to actually send the commands.
- *
- * Boyboard: the wrapper also detects when something outside the IME edits the text it is
- * tracking (the classic case: a chat app consuming the draft when the user sends the message
- * mid-dictation) and re-enters the preview fresh at the true cursor instead of editing around
- * stale bookkeeping — previously that state made every later preview update silently do
- * nothing (or mis-backspace) until the voice session was restarted.
  */
 @Suppress("HardCodedStringLiteral")
 @SuppressLint("LogConditional")
@@ -208,22 +202,6 @@ class InputConnectionInternalComposingWrapper(
         return selection.first
     }
 
-    /**
-     * Boyboard: whether the preview we are tracking still sits immediately before the cursor.
-     * Only a short letters-only probe of the tail is required, so small cursor-bookkeeping
-     * drift doesn't false-alarm; a consumed/cleared draft (the app sent the message) has
-     * nothing there and fails the check. Letters/digits only, because some editors filter
-     * characters (spaces, punctuation) which would break an exact comparison.
-     */
-    private fun previewStillBeforeCursor(): Boolean {
-        if(composingText.isEmpty()) return true
-        val before = getTextBeforeCursor(composingText.length, 0)?.toString() ?: return false
-        val beforeLetters = before.filter { it.isLetterOrDigit() }
-        val previewLetters = composingText.filter { it.isLetterOrDigit() }
-        if(previewLetters.isEmpty()) return before.endsWith(composingText)
-        return beforeLetters.endsWith(previewLetters.takeLast(4))
-    }
-
     private fun commitComposingTextInternal(text: CharSequence, setComposing: Boolean) {
         val extracted: ExtractedText? = null// super.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = 512 }, 0)
         if(BuildConfig.DEBUG) Log.d(TAG, "commitComposingTextInternal text=[$text] composingText=[$composingText] extracted=[${extracted?.text}][${extracted?.selectionStart} vs $selStart] composingStart=$composingStart setComposing=$setComposing ")
@@ -240,22 +218,6 @@ class InputConnectionInternalComposingWrapper(
                 super.setSelection(0, 0)
                 cursor = 0
                 return
-            }
-        }
-        if(composingStart != -1) {
-            // Boyboard: detect an outside edit under the preview. When the cursor has escaped
-            // the window we track, or the cursor sits at the window's end but the preview text
-            // is no longer there, our bookkeeping no longer describes the editor. Drop the
-            // window and re-enter the preview fresh at the true cursor below (the `else` case
-            // of the window check), instead of silently dropping every later update (cursor
-            // behind the window) or backspacing around stale positions (stale cursor inside a
-            // consumed window).
-            val cursorInWindow = cursor >= composingStart && cursor <= composingEnd
-            val previewIntact = cursor < composingEnd || previewStillBeforeCursor()
-            if(!cursorInWindow || !previewIntact) {
-                if(BuildConfig.DEBUG) Log.d(TAG, " Preview out of sync with the editor (cursorInWindow=$cursorInWindow previewIntact=$previewIntact); restarting the preview")
-                extractPosition()?.let { cursor = it }
-                finishComposingText()
             }
         }
         if(composingStart != -1) {
@@ -344,12 +306,6 @@ class InputConnectionInternalComposingWrapper(
             typeChars(text)
             if(setComposing) super.setComposingRegion(composingStart, selStart)
         }
-        // Boyboard: track the preview window as we write. The editor now holds exactly
-        // `text` ending at the cursor, so the window is [selStart - text.length, selStart).
-        // (Without this, composingStart stayed pinned at the first partial's offset and the
-        // window check above lost track of the preview as it grew.)
-        composingStart = (selStart - text.length).coerceAtLeast(0)
-        composingEnd = selStart
         composingText = text.toString()
         //requestCursorUpdates(CURSOR_UPDATE_IMMEDIATE)
     }
