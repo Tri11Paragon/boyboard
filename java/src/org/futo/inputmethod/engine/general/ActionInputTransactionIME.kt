@@ -95,6 +95,21 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
     private var everReadable = false
 
     /**
+     * Delta mode revisions policy (user decision 2026-12-24): once the editor
+     * detached and we switched to committing deltas, the words are DELIVERED
+     * as spoken — the engine may not rewrite them afterward. Concretely:
+     *  - partials that only EXTEND the delivered text commit their new suffix
+     *    (into whatever the live editor is now — after a send that is the
+     *    fresh, empty box, so post-send words land alone, not re-dumped);
+     *  - partials/Finals that REVISE already-delivered text (mid-stream
+     *    corrections, punctuation polish) are DROPPED, with the baseline
+     *    silently advanced so later genuinely-new words still flow;
+     *  - no deleteSurroundingText ever: we never own text outside what the
+     *    engine appended, and after a send our old tail is not in the box.
+     */
+    private var lastLiveIc: Int? = null
+
+    /**
      * Delta mode must NOT use the [ic] captured at transaction start: an app
      * that rebuilds its editor mid-transaction (Discord's send flow) keeps the
      * old object alive but orphaned — writes into it return true and land in
@@ -102,12 +117,30 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
      * live connection per write, exactly like the typing path
      * (RichInputConnection.updateConnection does before every operation).
      */
+    private fun liveConnection(): android.view.inputmethod.InputConnection? {
+        val live = helper.getCurrentInputConnection() ?: ic
+        val liveHash = live?.hashCode()
+        if (liveHash != lastLiveIc) {
+            // The app rebuilt its editor again (another send). Our previously
+            // committed words left with the old buffer — they are DELIVERED
+            // (sent as the message). lastCommitted stays frozen as the
+            // delivered baseline: suffix extensions flow into the fresh box,
+            // revisions of the delivered prefix are dropped.
+            if (lastLiveIc != null && lastCommitted.isNotEmpty()) {
+                if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                    android.util.Log.w("VoiceInputTxn", "live ic changed $lastLiveIc -> $liveHash; delivered text frozen at len=${lastCommitted.length}")
+                }
+            }
+            lastLiveIc = liveHash
+        }
+        return live
+    }
+
     private fun commitDelta(delta: String) {
         if (delta.isEmpty()) return
-        val live = helper.getCurrentInputConnection() ?: ic
-        val ok = live?.commitText(delta, 1)
+        val ok = liveConnection()?.commitText(delta, 1)
         if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-            android.util.Log.w("VoiceInputTxn", "commitDelta(len=${delta.length}) [${delta.take(30)}] -> $ok ic=${live?.hashCode()} was=${ic?.hashCode()}")
+            android.util.Log.w("VoiceInputTxn", "commitDelta(len=${delta.length}) [${delta.take(30)}] -> $ok ic=${lastLiveIc} was=${ic?.hashCode()}")
         }
     }
     override fun updatePartial(text: String) {
@@ -140,29 +173,24 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 }
             }
         } else {
-            // Engine partials are cumulative, but the engine also corrects itself
-            // mid-stream: later decodes can REWRITE text already committed
-            // ("Ush" -> "Ah, shit it"). Diff against what we committed: keep the
-            // longest common prefix, delete our divergent tail in the editor,
-            // commit the replacement tail (correction semantics, like the
-            // keyboard's own committed-revision flow — never re-dump the whole
-            // text: everything before our transaction is not ours to touch).
-            val common = partialText.commonPrefixWith(lastCommitted)
-            if (common.length < lastCommitted.length) {
-                try {
-                    (helper.getCurrentInputConnection() ?: ic)?.deleteSurroundingText(lastCommitted.length - common.length, 0)
-                } catch (e: Exception) {
-                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                        android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
-                    }
+            // Revisions policy: only extensions of the delivered text commit.
+            // A partial that rewrites delivered words (engine mid-stream
+            // correction, or punctuation polish after an utterance ends) is
+            // dropped; the baseline advances silently so subsequent new words
+            // still flow. Nothing is ever deleted: delivered text is not ours
+            // to touch, and after a send it is not in the box anyway.
+            if (partialText.startsWith(lastCommitted)) {
+                val tail = partialText.substring(lastCommitted.length)
+                if (tail.isNotEmpty()) {
+                    commitDelta(tail)
+                    lastCommitted = partialText
                 }
+            } else {
                 if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                    android.util.Log.d("VoiceInputTxn", "correction: rewrote last ${lastCommitted.length - common.length} committed chars (partial len ${partialText.length})")
+                    android.util.Log.d("VoiceInputTxn", "revision dropped (delivered len=${lastCommitted.length}, partial len=${partialText.length})")
                 }
+                lastCommitted = partialText
             }
-            val tail = partialText.substring(common.length)
-            commitDelta(tail)
-            lastCommitted = partialText
         }
 
         (ic as? InputConnectionInternalComposingWrapper)?.send()
@@ -173,20 +201,15 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         helper.requestCursorUpdate()
         isFinished = true
         if (composingBroken) {
-            // Delta mode: the fallback commits already carried the text — same
-            // diff as partials, so the Final's corrections land as a clean
-            // rewrite of the divergent tail only.
-            val common = text.commonPrefixWith(lastCommitted)
-            if (common.length < lastCommitted.length) {
-                try {
-                    (helper.getCurrentInputConnection() ?: ic)?.deleteSurroundingText(lastCommitted.length - common.length, 0)
-                } catch (e: Exception) {
-                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                        android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
-                    }
-                }
+            // Same revisions policy as partials: the stop-time Final usually
+            // differs from the last partial by punctuation polish only. If it
+            // extends the delivered text, append the suffix (e.g. the final
+            // period); any rewrite of delivered words is dropped.
+            if (text.startsWith(lastCommitted)) {
+                commitDelta(text.substring(lastCommitted.length))
+            } else if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                android.util.Log.w("VoiceInputTxn", "final revision dropped (delivered len=${lastCommitted.length}, final len=${text.length})")
             }
-            commitDelta(text.substring(common.length))
         } else {
             val ok = ic?.commitText(
                 text,
