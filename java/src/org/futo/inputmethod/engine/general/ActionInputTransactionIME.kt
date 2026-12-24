@@ -131,18 +131,28 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 }
             }
         } else {
-            // Engine partials are cumulative: emit only the new words. If the
-            // engine rewrote earlier text (prefix moved), fall back to the full
-            // partial — rare, and correctness beats dedup there.
-            val delta = if (partialText.startsWith(lastCommitted)) {
-                partialText.substring(lastCommitted.length)
-            } else {
-                if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                    android.util.Log.w("VoiceInputTxn", "partial prefix moved; committing full partial")
+            // Engine partials are cumulative, but the engine also corrects itself
+            // mid-stream: later decodes can REWRITE text already committed
+            // ("Ush" -> "Ah, shit it"). Diff against what we committed: keep the
+            // longest common prefix, delete our divergent tail in the editor,
+            // commit the replacement tail (correction semantics, like the
+            // keyboard's own committed-revision flow — never re-dump the whole
+            // text: everything before our transaction is not ours to touch).
+            val common = partialText.commonPrefixWith(lastCommitted)
+            if (common.length < lastCommitted.length) {
+                try {
+                    ic?.deleteSurroundingText(lastCommitted.length - common.length, 0)
+                } catch (e: Exception) {
+                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                        android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
+                    }
                 }
-                partialText
+                if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                    android.util.Log.d("VoiceInputTxn", "correction: rewrote last ${lastCommitted.length - common.length} committed chars (partial len ${partialText.length})")
+                }
             }
-            commitDelta(delta)
+            val tail = partialText.substring(common.length)
+            commitDelta(tail)
             lastCommitted = partialText
         }
 
@@ -154,13 +164,20 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         helper.requestCursorUpdate()
         isFinished = true
         if (composingBroken) {
-            // Delta mode: the fallback commits already carried the partial text.
-            val delta = if (text.startsWith(lastCommitted)) {
-                text.substring(lastCommitted.length)
-            } else {
-                text
+            // Delta mode: the fallback commits already carried the text — same
+            // diff as partials, so the Final's corrections land as a clean
+            // rewrite of the divergent tail only.
+            val common = text.commonPrefixWith(lastCommitted)
+            if (common.length < lastCommitted.length) {
+                try {
+                    ic?.deleteSurroundingText(lastCommitted.length - common.length, 0)
+                } catch (e: Exception) {
+                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                        android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
+                    }
+                }
             }
-            commitDelta(delta)
+            commitDelta(text.substring(common.length))
         } else {
             val ok = ic?.commitText(
                 text,
