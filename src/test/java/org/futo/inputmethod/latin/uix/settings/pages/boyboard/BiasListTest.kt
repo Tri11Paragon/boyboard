@@ -169,6 +169,19 @@ class BiasListTest {
     }
 
     @Test
+    fun `admission gate blocks single letters and odd characters from the rebuild`() {
+        // syncFromTypingHistory's rebuild runs history words through admits()
+        // before writing — the same gate as withEncountered. These must ALL
+        // be refused (single letters snuck in when the rebuild bypassed it).
+        for (word in listOf("a", "I", "x", "1", "-", "'")) {
+            assertFalse("should refuse: $word", BiasList.admits(word = word, frequency = 99))
+        }
+        // Multi-char with apostrophe/hyphen still admitted (O'Brien, co-op).
+        assertTrue(BiasList.admits(word = "O'Brien", frequency = 3))
+        assertTrue(BiasList.admits(word = "co-op", frequency = 3))
+    }
+
+    @Test
     fun `rebuilding from an eligible set replaces entries instead of appending`() {
         // syncFromTypingHistory is a reconcile: the stored list is rewritten
         // to exactly the eligible set, so entries that fell out of it (old

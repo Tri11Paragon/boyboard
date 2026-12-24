@@ -142,6 +142,10 @@ object BiasListStore {
             for (w in TypingHistoryStore.loadWords(context, locale).words) {
                 if (w.isDictionaryWord) continue
                 if (w.useCount == null || w.lastUsedSeconds == null) continue
+                // Same admission gate as per-typing recording — the rebuild
+                // must never be looser than withEncountered (this bypass is
+                // exactly how single-letter words got in).
+                if (!BiasList.admits(w.word, w.useCount)) continue
                 seen.putIfAbsent(w.word.lowercase(), w)
             }
         }
