@@ -94,11 +94,20 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
     private var lastCommitted = ""
     private var everReadable = false
 
+    /**
+     * Delta mode must NOT use the [ic] captured at transaction start: an app
+     * that rebuilds its editor mid-transaction (Discord's send flow) keeps the
+     * old object alive but orphaned — writes into it return true and land in
+     * nothing (observed: commitText into it was invisible). Re-resolve the
+     * live connection per write, exactly like the typing path
+     * (RichInputConnection.updateConnection does before every operation).
+     */
     private fun commitDelta(delta: String) {
         if (delta.isEmpty()) return
-        val ok = ic?.commitText(delta, 1)
+        val live = helper.getCurrentInputConnection() ?: ic
+        val ok = live?.commitText(delta, 1)
         if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-            android.util.Log.w("VoiceInputTxn", "commitDelta(len=${delta.length}) [${delta.take(30)}] -> $ok ic=${ic?.hashCode()}")
+            android.util.Log.w("VoiceInputTxn", "commitDelta(len=${delta.length}) [${delta.take(30)}] -> $ok ic=${live?.hashCode()} was=${ic?.hashCode()}")
         }
     }
     override fun updatePartial(text: String) {
@@ -141,7 +150,7 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
             val common = partialText.commonPrefixWith(lastCommitted)
             if (common.length < lastCommitted.length) {
                 try {
-                    ic?.deleteSurroundingText(lastCommitted.length - common.length, 0)
+                    (helper.getCurrentInputConnection() ?: ic)?.deleteSurroundingText(lastCommitted.length - common.length, 0)
                 } catch (e: Exception) {
                     if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
                         android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
@@ -170,7 +179,7 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
             val common = text.commonPrefixWith(lastCommitted)
             if (common.length < lastCommitted.length) {
                 try {
-                    ic?.deleteSurroundingText(lastCommitted.length - common.length, 0)
+                    (helper.getCurrentInputConnection() ?: ic)?.deleteSurroundingText(lastCommitted.length - common.length, 0)
                 } catch (e: Exception) {
                     if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
                         android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
