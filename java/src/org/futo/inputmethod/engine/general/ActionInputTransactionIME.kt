@@ -45,6 +45,9 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         composingSpanStart: Int,
         composingSpanEnd: Int
     ) {
+        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+            android.util.Log.d("VoiceInputTxn", "onUpdateSelection old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] span=[$composingSpanStart,$composingSpanEnd]")
+        }
         if(ic is InputConnectionInternalComposingWrapper) {
             if(!ic.mightBeBelated(oldSelStart, oldSelEnd, newSelStart, newSelEnd)) {
                 ic.cursorUpdated(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
@@ -82,10 +85,13 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         if (isFinished || !useComposingMode) return
         helper.requestCursorUpdate()
         partialText = text
-        ic?.setComposingText(
+        val ok = ic?.setComposingText(
             partialText,
             1
         )
+        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+            android.util.Log.d("VoiceInputTxn", "setComposingText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
+        }
 
         (ic as? InputConnectionInternalComposingWrapper)?.send()
     }
@@ -94,10 +100,13 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         if (isFinished) return
         helper.requestCursorUpdate()
         isFinished = true
-        ic?.commitText(
+        val ok = ic?.commitText(
             text,
             1
         )
+        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+            android.util.Log.w("VoiceInputTxn", "commitText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
+        }
         helper.endInputTransaction(this)
         (ic as? InputConnectionInternalComposingWrapper)?.send()
     }
