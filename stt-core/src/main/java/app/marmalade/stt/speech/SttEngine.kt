@@ -64,6 +64,13 @@ data class SessionOptions(
     val patience: Patience = Patience.NORMAL,
     val loadTurnDetector: (() -> TurnDetector?)? = null,
     val audioInput: ((hopSamples: Int) -> MicCapture)? = null,
+    /**
+     * Boyboard: personal-word bias for this session, in sherpa's hotwords
+     * format ("word :boost" lines) — the app's BiasList encoded. Null or
+     * blank: no biasing (upstream behavior). Only transducer families can
+     * bias; the Sherpa backends ignore it elsewhere.
+     */
+    val hotwords: String? = null,
 ) {
     /** These options with [loadTurnDetector]'s detector as [turnDetector]. Blocks while it loads. */
     fun withTurnDetector(): SessionOptions =

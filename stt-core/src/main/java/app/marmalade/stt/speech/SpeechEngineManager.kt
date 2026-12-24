@@ -275,6 +275,9 @@ class SpeechEngineManager constructor(
         pauseSeconds: Float? = null,
         shortCommand: Boolean = false,
         preemptible: Boolean = false,
+        // Boyboard: personal-word bias for this session (sherpa hotwords
+        // lines), or null for upstream's unbiasaed behavior.
+        hotwords: String? = null,
     ): Flow<SttEvent> = flow {
         // The reverse never happens: before anything else (the stop flag, the engine choice), another
         // app's request gives way to the user's own session.
@@ -284,7 +287,7 @@ class SpeechEngineManager constructor(
         }
         if (!preemptible) arbiter.userStarting()
         try {
-            listenAs(surface, language, requestedAt, audioInput, engine, pauseSeconds, shortCommand, preemptible)
+            listenAs(surface, language, requestedAt, audioInput, engine, pauseSeconds, shortCommand, preemptible, hotwords)
         } finally {
             if (!preemptible) arbiter.userEnded()
         }
@@ -299,6 +302,7 @@ class SpeechEngineManager constructor(
         pauseSeconds: Float?,
         shortCommand: Boolean,
         preemptible: Boolean,
+        hotwords: String?,
     ) {
         stopRequested = false
         holds.sessionStarting()
@@ -322,7 +326,7 @@ class SpeechEngineManager constructor(
         sessionEngine = e
         // The process's age tells a cold start (the keyboard's process just launched) from a warm one.
         val processAge = requestedAt - Process.getStartElapsedRealtime()
-        val options = prefs.sessionOptions(surface, shortCommand = shortCommand).let {
+        val options = prefs.sessionOptions(surface, shortCommand = shortCommand, hotwords = hotwords).let {
             if (pauseSeconds != null) it.copy(end = EndOfDictation.PAUSE, minSilenceSeconds = pauseSeconds) else it
         }
         // The end of speech too: recognizer-probe's check.sh reads it (#120).

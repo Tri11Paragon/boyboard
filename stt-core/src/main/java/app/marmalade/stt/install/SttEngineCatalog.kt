@@ -49,6 +49,12 @@ enum class EngineFamily {
     /** True for the family that decodes audio as it arrives instead of re-decoding whole utterances. */
     val streaming: Boolean get() = this == STREAMING_TRANSDUCER
 
+    /**
+     * Boyboard: true when the family is a transducer — the only sherpa
+     * decoder that reads per-stream hotwords for contextual biasing.
+     */
+    val transducer: Boolean get() = this == NEMO_TRANSDUCER || this == STREAMING_TRANSDUCER
+
     /** Whose phantom phrases `:textproc` checks this family's text against (#57). */
     val recognizer: Recognizer
         get() = when (this) {

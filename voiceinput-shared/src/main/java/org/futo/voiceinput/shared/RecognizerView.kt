@@ -49,6 +49,15 @@ data class RecognizerViewSettings(
      * reads the keyboard's settings itself.
      */
     val keyboardLocale: (() -> Locale?)? = null,
+
+    /**
+     * Boyboard: the session's personal-word bias — the app's BiasList
+     * selected by recency within the user's cap and encoded as sherpa
+     * "word :boost" lines, or null when personal-word biasing is off
+     * (upstream behavior). App-layer closure; voiceinput-shared never reads
+     * the keyboard's settings or stores itself.
+     */
+    val personalWords: (() -> String?)? = null,
 )
 
 private val VerboseAnnotations = hashMapOf(
@@ -262,6 +271,7 @@ class RecognizerView(
         // the IME's current subtype locale (or null for the other modes); see
         // SttRecognizer.sessionLanguage.
         keyboardLocale = settings.keyboardLocale,
+        personalWords = settings.personalWords,
     )
 
     fun reset() {

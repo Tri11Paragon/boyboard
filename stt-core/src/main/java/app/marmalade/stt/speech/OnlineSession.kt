@@ -198,7 +198,12 @@ class OnlineSession(
                             buffer.dropFirst(start)
                             offset -= start
                             fedTo = 0
-                            stream = recognizer.createStream().also { s ->
+                            // Boyboard: sessions carrying personal-word bias
+                            // open each utterance stream against the boosted
+                            // graph; backends that can't bias decode the same.
+                            stream = (options.hotwords?.takeIf { it.isNotBlank() }
+                                ?.let { recognizer.createStream(it) }
+                                ?: recognizer.createStream()).also { s ->
                                 if (offset < PREROLL_SAMPLES) s.acceptWaveform(FloatArray(PREROLL_SAMPLES - offset))
                             }
                             turnStartFed = fed

@@ -76,6 +76,14 @@ class SttRecognizer(
      * Resolved per session in [startSession].
      */
     private val keyboardLocale: (() -> Locale?)? = null,
+
+    /**
+     * Boyboard: the session's personal-word bias — the app's BiasList
+     * selected and encoded (sherpa "word :boost" lines), or null when the
+     * feature is off (upstream behavior). Resolved per session in
+     * [startSession], so list updates apply from the next dictation.
+     */
+    private val personalWords: (() -> String?)? = null,
 ) {
     private companion object {
         private const val TAG = "SttRecognizer"
@@ -161,7 +169,11 @@ class SttRecognizer(
         val sessionLanguage = keyboardLocale?.invoke()?.toLanguageTag()
         sessionJob = lifecycleScope.launch {
             try {
-                manager.listen(ListenSurface.KEYBOARD, language = sessionLanguage).collect { event ->
+                manager.listen(
+                    ListenSurface.KEYBOARD,
+                    language = sessionLanguage,
+                    hotwords = personalWords?.invoke(),
+                ).collect { event ->
                     // The engine may emit from a worker thread; listener callbacks drive
                     // Compose state, so hop to the main thread.
                     withContext(Dispatchers.Main.immediate) { handleEvent(event) }

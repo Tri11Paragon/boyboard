@@ -188,7 +188,14 @@ data class SpeechPrefs(
      *   null if it failed to load: Smart Turn then behaves as Pause.
      *   Passed on only in Smart Turn mode.
      */
-    fun sessionOptions(surface: ListenSurface, shortCommand: Boolean = false, turnDetector: TurnDetector? = null): SessionOptions {
+    fun sessionOptions(
+        surface: ListenSurface,
+        shortCommand: Boolean = false,
+        turnDetector: TurnDetector? = null,
+        // Boyboard: the session's personal-word bias (sherpa hotwords lines),
+        // or null for upstream's unbiasaed behavior.
+        hotwords: String? = null,
+    ): SessionOptions {
         val end = endFor(surface, shortCommand)
         return SessionOptions(
             end = end,
@@ -196,6 +203,7 @@ data class SpeechPrefs(
             endWords = endWords,
             turnDetector = turnDetector?.takeIf { end == EndOfDictation.SMART_TURN },
             patience = patience,
+            hotwords = hotwords,
         )
     }
 

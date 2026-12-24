@@ -20,6 +20,11 @@ import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.settings.DropDownPicker
 import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.uix.settings.UserSetting
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.Column
+import kotlinx.coroutines.launch
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BiasListStore
+import org.futo.voiceinput.shared.BoyboardSpeech
 import org.futo.inputmethod.latin.uix.settings.pages.boyboard.RecognitionLanguageMenu
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.boyboard.BoyboardRow
@@ -271,6 +276,40 @@ val VoiceInputMenu = UserSettingsMenu(
                 onClick = { navController?.navigate(BoyboardEndOfSpeechMenu.navPath) },
             ) {
                 Icon(Icons.Default.ArrowForward, contentDescription = null)
+            }
+        },
+
+        // Boyboard: personal-word biasing — the sticky BiasList nudges the
+        // recognizer toward the words you type most. Opt-in, off by default.
+        UserSetting(
+            name = R.string.voice_input_settings_bias_title,
+            subtitle = R.string.voice_input_settings_bias_desc,
+            visibilityCheck = visibilityCheckNotSystemVoiceInput,
+        ) {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val engineId = BoyboardSpeech.activeEngineIdBlocking()
+            val enabled = remember(engineId) { BiasListStore.isEnabled(context, engineId) }
+            val cap = remember { BiasListStore.getCap(context) }
+
+            Column {
+                BoyboardToggleRow(
+                    title = stringResource(R.string.voice_input_settings_bias_enable),
+                    subtitle = stringResource(R.string.voice_input_settings_bias_enable_desc),
+                    checked = enabled,
+                ) { on ->
+                    scope.launch {
+                        BiasListStore.setEnabled(context, engineId, on)
+                        if (on) BiasListStore.syncFromTypingHistory(context, engineId)
+                    }
+                }
+                if (enabled) {
+                    BoyboardRow(
+                        title = stringResource(R.string.voice_input_settings_bias_cap),
+                        subtitle = stringResource(R.string.voice_input_settings_bias_cap_desc, cap),
+                        onClick = { scope.launch { BiasListStore.syncFromTypingHistory(context, engineId) } },
+                    )
+                }
             }
         },
 

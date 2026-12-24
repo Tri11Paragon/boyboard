@@ -23,7 +23,13 @@ interface OfflineTranscriber : LoadedModel {
      * [isCancelled] is the caller's cancel flag: read once the decode can be
      * stopped, so a [cancel] that came just before that isn't missed (#49).
      */
-    fun transcribe(samples: FloatArray, sampleRate: Int, isCancelled: () -> Boolean = { false }): String
+    /**
+     * Boyboard: [hotwords] (sherpa's "word :boost" lines, from
+     * [SessionOptions.hotwords]) bias the decode where the backend supports
+     * it — the sherpa transducer impls; enc-dec/CTC backends ignore them via
+     * the default. Null: unbiasaed.
+     */
+    fun transcribe(samples: FloatArray, sampleRate: Int, isCancelled: () -> Boolean = { false }, hotwords: String? = null): String
 
     /**
      * Stop the [transcribe] running on another thread, if any: it returns
@@ -41,6 +47,14 @@ interface OfflineTranscriber : LoadedModel {
  */
 interface StreamingRecognizer : LoadedModel {
     fun createStream(): RecognizerStream
+
+    /**
+     * Boyboard: a stream with contextual biasing toward [hotwords]
+     * (sherpa's "word :boost" lines). Backends that can't bias transcribe
+     * unbiasaed — same as [createStream]. The default delegates there so
+     * only sherpa transducers need to override.
+     */
+    fun createStream(hotwords: String): RecognizerStream = createStream()
 }
 
 /** One utterance's decoding state inside a [StreamingRecognizer]. Not thread-safe. */
@@ -74,6 +88,8 @@ internal fun warmUpDecode(model: LoadedModel) {
     when (model) {
         is OfflineTranscriber -> model.transcribe(silence, MIC_SAMPLE_RATE)
         is StreamingRecognizer -> {
+            // Warm-up stays unbiasaed: it decodes silence, and the bias graph
+            // must be exercised only by real sessions.
             val stream = model.createStream()
             try {
                 stream.acceptWaveform(silence)

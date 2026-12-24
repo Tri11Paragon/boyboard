@@ -85,6 +85,14 @@ object BoyboardSpeech {
     fun manager(): SpeechEngineManager =
         engineManager ?: error("BoyboardSpeech.init() must be called before manager()")
 
+    /**
+     * Boyboard: the active engine's id, read blocking (DataStore) — for
+     * settings UIs and per-engine store keys at session start. Throws if
+     * [init] has not run.
+     */
+    fun activeEngineIdBlocking(): String =
+        kotlinx.coroutines.runBlocking { settings.current() }.activeEngine.id
+
     /** True once [init] has built the graph. */
     fun isInitialized(): Boolean = initialized
 

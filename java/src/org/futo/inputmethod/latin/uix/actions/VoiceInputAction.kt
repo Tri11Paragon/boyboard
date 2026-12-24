@@ -53,6 +53,7 @@ import org.futo.inputmethod.latin.xlm.UserDictionaryObserver
 import org.futo.inputmethod.updates.openURI
 import org.futo.voiceinput.shared.BUILTIN_ENGLISH_MODEL
 import org.futo.voiceinput.shared.BoyboardSpeech
+import org.futo.inputmethod.latin.uix.settings.pages.boyboard.BiasListStore
 import org.futo.voiceinput.shared.ModelDoesNotExistException
 import org.futo.voiceinput.shared.RecognizerView
 import org.futo.voiceinput.shared.RecognizerViewListener
@@ -173,6 +174,19 @@ private class VoiceInputActionWindow(
                 null
             }
 
+        // Personal-word bias (Boyboard): the active engine's sticky BiasList
+        // selected by recency within the user's cap, encoded for sherpa —
+        // only when the feature is on (opt-in, off by default). Read live at
+        // each session start: a toggle or a grown list applies next dictation.
+        // Blocking DataStore reads are fine here (session start, IME process,
+        // same pattern as getSettingBlocking for keyboardLocale).
+        val personalWordsProvider: (() -> String?)? = {
+            // The active engine decides which sticky list applies. Blocking
+            // DataStore read: session start, background thread — the recognizer
+            // resolves this off Main (same pattern as the manager's own reads).
+            BiasListStore.sessionHotwords(context, BoyboardSpeech.activeEngineIdBlocking())
+        }
+
         return RecognizerViewSettings(
             shouldShowInlinePartialResult = false,
             shouldShowVerboseFeedback = verboseFeedback,
@@ -193,6 +207,7 @@ private class VoiceInputActionWindow(
                 useVADAutoStop = useVAD
             ),
             keyboardLocale = keyboardLocaleProvider,
+            personalWords = personalWordsProvider,
         )
     }
 

@@ -35,7 +35,9 @@ internal class GraniteOfflineTranscriber private constructor(
 
     private val inputName = session.inputNames.first()
 
-    override fun transcribe(samples: FloatArray, sampleRate: Int, isCancelled: () -> Boolean): String {
+    // Boyboard: hotwords are a sherpa-transducer feature; Granite (CTC on
+    // ORT's Java API) has no biasing, so the parameter is accepted and ignored.
+    override fun transcribe(samples: FloatArray, sampleRate: Int, isCancelled: () -> Boolean, hotwords: String?): String {
         require(sampleRate == GraniteFrontend.SAMPLE_RATE) { "Granite takes 16 kHz audio, not $sampleRate Hz" }
         if (samples.size < GraniteFrontend.MIN_SAMPLES) return ""
         return transcribeFeatures(GraniteFrontend.features(samples))

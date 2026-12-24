@@ -847,4 +847,10 @@ Default is %1$s</string>
     <string name="ort_tuning_cpu">CPU</string>
     <string name="ort_tuning_no_spinning">no spinning</string>
     <string name="ort_tuning_pinned">pinned to fast cores</string>
+    <string name="voice_input_settings_bias_title">Personal words</string>
+    <string name="voice_input_settings_bias_desc">Bias dictation toward the words you type most (opt-in). Words join after you have typed them at least twice and stay on the list; each dictation biases the most recently used ones.</string>
+    <string name="voice_input_settings_bias_enable">Bias dictation toward my personal words</string>
+    <string name="voice_input_settings_bias_enable_desc">The list is kept per speech engine and learned from your typing history. Boost strength follows your typing frequency.</string>
+    <string name="voice_input_settings_bias_cap">Words per dictation: %1$d</string>
+    <string name="voice_input_settings_bias_cap_desc">Tap to refresh the list from your typing history now; the %1$d most recently used words get biased.</string>
 </resources>
