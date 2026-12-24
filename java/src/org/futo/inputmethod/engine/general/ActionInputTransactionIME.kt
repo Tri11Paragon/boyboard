@@ -81,6 +81,9 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
 
     private var isFinished = false
     private var partialText = ""
+
+    /** Debug-only probe counter: read the editor's buffer back every 10th partial. */
+    private var probeCount = 0
     override fun updatePartial(text: String) {
         if (isFinished || !useComposingMode) return
         helper.requestCursorUpdate()
@@ -91,6 +94,17 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         )
         if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
             android.util.Log.d("VoiceInputTxn", "setComposingText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
+            // Boyboard: when the app's DISPLAY freezes but our writes keep returning
+            // true with tracking selection spans, read the buffer back through the
+            // InputConnection. If the text is there, the app's view layer simply
+            // stopped rendering its own buffer (app-side bug); if it is not, our
+            // writes are landing somewhere other than the visible editor.
+            probeCount++
+            if (probeCount % 10 == 0) {
+                val before = try { ic?.getTextBeforeCursor(120, 0) } catch (e: Exception) { null }
+                val sel = try { ic?.getSelectedText(0) } catch (e: Exception) { null }
+                android.util.Log.d("VoiceInputTxn", "probe: beforeLen=${before?.length} tail=[${before?.takeLast(40)}] selLen=${sel?.length}")
+            }
         }
 
         (ic as? InputConnectionInternalComposingWrapper)?.send()
