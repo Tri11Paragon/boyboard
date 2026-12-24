@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.futo.voiceinput.shared.BuildConfig
 import org.futo.voiceinput.shared.types.AudioRecognizerListener
 import org.futo.voiceinput.shared.types.MagnitudeState
 import org.futo.voiceinput.shared.ui.MicrophoneDeviceState
@@ -92,6 +93,9 @@ class SttRecognizer(
     private var sessionJob: Job? = null
     private val accumulated = StringBuilder()
     private var speechStarted = false
+
+    /** Debug-only: count of Level events seen this session (see handleEvent). */
+    private var levelCount = 0
 
     /**
      * The last [SttEvent.Partial] text forwarded, for the never-erase guard in
@@ -200,14 +204,28 @@ class SttRecognizer(
 
             is SttEvent.Ready -> { /* model loaded; nothing for the listener yet */ }
 
-            is SttEvent.Level -> listener.updateMagnitude(
-                dbToMagnitude(event.rmsDb),
-                if (speechStarted) MagnitudeState.TALKING else MagnitudeState.NOT_TALKED_YET,
-            )
+            is SttEvent.Level -> {
+                // Boyboard debug: sample the level stream (1 per 100 ms is too many;
+                // 1 per ~2 s is enough to prove the mic is alive and how loud).
+                levelCount++
+                if (BuildConfig.DEBUG && levelCount % 20 == 1) {
+                    Log.d(TAG, "Level #$levelCount rmsDb=${event.rmsDb}")
+                }
+                listener.updateMagnitude(
+                    dbToMagnitude(event.rmsDb),
+                    if (speechStarted) MagnitudeState.TALKING else MagnitudeState.NOT_TALKED_YET,
+                )
+            }
 
-            is SttEvent.SpeechStarted -> speechStarted = true
+            is SttEvent.SpeechStarted -> {
+                if (BuildConfig.DEBUG) Log.d(TAG, "SpeechStarted")
+                speechStarted = true
+            }
 
-            is SttEvent.SpeechEnded -> { /* utterance boundary; Final carries the text */ }
+            is SttEvent.SpeechEnded -> {
+                if (BuildConfig.DEBUG) Log.d(TAG, "SpeechEnded")
+                /* utterance boundary; Final carries the text */
+            }
 
             is SttEvent.Partial -> {
                 lastPartial = event.text

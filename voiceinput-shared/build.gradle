@@ -98,6 +98,9 @@ android {
         compose true
         viewBinding true
         mlModelBinding true
+        // Boyboard: BuildConfig.DEBUG gates the VoiceInputTxn/SttRecognizer
+        // debug instrumentation (see SttRecognizer.handleEvent).
+        buildConfig true
     }
 }
 
