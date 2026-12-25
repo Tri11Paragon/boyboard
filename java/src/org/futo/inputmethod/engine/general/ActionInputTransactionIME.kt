@@ -290,11 +290,20 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                     }
                     commitDelta(inBox.substring(common.length))
                     boxCommitted = inBox
-                } else {
+                } else if (before != null) {
+                    // Read SUCCEEDED and proved our tail is not in the box:
+                    // the box was cleared/rebuilt without a connection change.
+                    // Re-commit the in-box text fresh, no delete.
                     commitDelta(inBox)
                     boxCommitted = inBox
                     if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                        android.util.Log.w("VoiceInputTxn", "box tail mismatch (read=${before?.take(20)}); re-committed box fresh (${inBox.length} chars, no delete)")
+                        android.util.Log.w("VoiceInputTxn", "box tail mismatch (read=${before.take(20)}); re-committed box fresh (${inBox.length} chars, no delete)")
+                    }
+                } else {
+                    // Read returned null: unknown state, never write blind.
+                    // Keep boxCommitted so the next verified partial can act.
+                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                        android.util.Log.w("VoiceInputTxn", "box tail unreadable (read=null); holding back ${inBox.length} chars")
                     }
                 }
             }
@@ -330,11 +339,23 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
             }
             val common = inBox.commonPrefixWith(boxCommitted)
             val toDelete = boxCommitted.length - common.length
-            if (toDelete > 0) {
+            var commitable = inBox.substring(common.length)
+            if (toDelete > 0 || commitable.isNotEmpty()) {
                 val live = helper.getCurrentInputConnection() ?: ic
                 val expected = boxCommitted.substring(common.length)
-                val before = try { live?.getTextBeforeCursor(toDelete, 0) } catch (e: Exception) { null }
-                if (before != null && before.endsWith(expected)) {
+                val before = try { live?.getTextBeforeCursor(maxOf(toDelete, commitable.length), 0) } catch (e: Exception) { null }
+                if (before == null) {
+                    // Editor state UNKNOWN (detached buffers serve null reads).
+                    // Committing blind re-types text that may already be in the
+                    // box; deleting blind eats foreign text. Do nothing.
+                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
+                        android.util.Log.w("VoiceInputTxn", "stop: editor state unknown (read=null); skipping final commit (${commitable.length} chars held back)")
+                    }
+                    helper.endInputTransaction(this)
+                    (ic as? InputConnectionInternalComposingWrapper)?.send()
+                    return
+                }
+                if (toDelete > 0 && before.endsWith(expected)) {
                     try {
                         live?.deleteSurroundingText(toDelete, 0)
                     } catch (e: Exception) {
@@ -344,7 +365,7 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                     }
                 }
             }
-            commitDelta(inBox.substring(common.length))
+            commitDelta(commitable)
         } else {
             val ok = ic?.commitText(
                 text,
