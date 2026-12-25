@@ -45,9 +45,6 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         composingSpanStart: Int,
         composingSpanEnd: Int
     ) {
-        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-            android.util.Log.d("VoiceInputTxn", "onUpdateSelection old=[$oldSelStart,$oldSelEnd] new=[$newSelStart,$newSelEnd] span=[$composingSpanStart,$composingSpanEnd]")
-        }
         if(ic is InputConnectionInternalComposingWrapper) {
             if(!ic.mightBeBelated(oldSelStart, oldSelEnd, newSelStart, newSelEnd)) {
                 ic.cursorUpdated(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
@@ -193,8 +190,8 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
     private fun commitDelta(delta: String) {
         if (delta.isEmpty()) return
         val ok = (helper.getCurrentInputConnection() ?: ic)?.commitText(delta, 1)
-        if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-            android.util.Log.w("VoiceInputTxn", "commitDelta(len=${delta.length}) [${delta.take(30)}] -> $ok ic=${lastLiveIc} was=${ic?.hashCode()}")
+        if (ok != true) {
+            android.util.Log.w("VoiceInputTxn", "commitDelta failed (len=${delta.length}, ic=${lastLiveIc})")
         }
     }
     override fun updatePartial(text: String) {
@@ -207,10 +204,6 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 partialText,
                 1
             )
-            if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                android.util.Log.d("VoiceInputTxn", "setComposingText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
-            }
-
             // Composing-region health probe: an editor that serves reads returns
             // "" or text; null (or a failed write) on the same connection means
             // the app detached the buffer under us. One cheap read per partial.
@@ -295,12 +288,8 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                             android.util.Log.w("VoiceInputTxn", "deleteSurroundingText failed: ${e.message}")
                         }
                     }
-                    val tail = inBox.substring(common.length)
-                    commitDelta(tail)
+                    commitDelta(inBox.substring(common.length))
                     boxCommitted = inBox
-                    if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                        android.util.Log.d("VoiceInputTxn", "box correction: rewrote last $toDelete chars")
-                    }
                 } else {
                     commitDelta(inBox)
                     boxCommitted = inBox
@@ -361,8 +350,8 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
                 text,
                 1
             )
-            if (org.futo.inputmethod.latin.BuildConfig.DEBUG) {
-                android.util.Log.w("VoiceInputTxn", "commitText(len=${text.length}) -> $ok ic=${ic?.hashCode()}")
+            if (ok != true) {
+                android.util.Log.w("VoiceInputTxn", "commitText failed (len=${text.length})")
             }
         }
         helper.endInputTransaction(this)
